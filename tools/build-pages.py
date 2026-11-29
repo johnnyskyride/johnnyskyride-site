@@ -7,7 +7,8 @@ run this script from the repo root (or anywhere):
     python3 tools/build-pages.py
 
 then commit index.html AND every generated file (articles/, music/, imagery/,
-sessions/, members/, store/ and store/<product>/ index.html, and 404.html) together.
+sessions/, members/, store/ and store/<product>/ index.html, exist/index.html,
+assets/og/exist.jpg, and 404.html) together.
 
 What it does:
   * Reads the section config from the <script type="application/json" id="jsr-pages">
@@ -25,8 +26,12 @@ What it does:
     passed, and this script double-checks the date), so a scheduled song never gets a page early.
     Each song's card image is written to assets/og/<slug>.jpg (1200x630), copied from the cover.
     After a scheduled release goes live, re-run this script and commit to create its page.
+  * Writes a share page at /exist/ for the Pay Me To Exist box (title, description, and
+    assets/og/exist.jpg) that forwards real visitors to /#exist on the home page, where the
+    box opens and scrolls into view.
   * Writes 404.html, which forwards unknown paths to the matching section or home, and share
     links (/p/, /c/, /ac/) that tools/build-shares.py hasn't built yet straight to the item.
+    /exist/ also forwards to /#exist if its page has not been built yet.
 All asset/script paths in index.html must be root-absolute (/assets/...), because the
 same HTML is served from sub-directories.
 """
@@ -361,6 +366,137 @@ def home_tiles(src, songs_static, live, man):
         if tid == "hm-feat": pre = c["t"][kind]
     return src, pre
 
+
+def render_exist_og():
+    """1200x630 card of the Pay Me To Exist box, in the site's black/pink theme, with the Johnny Skyride name."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    W, H = 1200, 630
+    im = Image.new("RGB", (W, H), (0, 0, 0))
+    glow = Image.new("RGB", (W, H), (0, 0, 0))
+    ImageDraw.Draw(glow).ellipse((-80, -60, 1280, 700), fill=(60, 16, 42))
+    im = Image.blend(im, glow.filter(ImageFilter.GaussianBlur(80)), 0.55)
+    cx, cy, cw, ch, rad, border = 70, 70, 1060, 490, 32, 3
+    card = Image.new("RGB", (cw, ch), (22, 24, 28))
+    pix = card.load()
+    r0, g0, b0, r1, g1, b1 = 0x27, 0x13, 0x26, 0x16, 0x18, 0x1c
+    den = cw * 0.55 + ch * 0.85
+    for y in range(ch):
+        for x in range(cw):
+            u = min(1, max(0, (x * 0.55 + y * 0.85) / den))
+            pix[x, y] = (int(r0 + (r1 - r0) * u), int(g0 + (g1 - g0) * u), int(b0 + (b1 - b0) * u))
+    def round_mask(w, h, r):
+        m = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
+        return m
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    outer = Image.new("RGB", (cw + border * 2, ch + border * 2), (0x75, 0x43, 0x65))
+    tmp = Image.new("RGBA", outer.size)
+    tmp.paste(outer, (0, 0))
+    tmp.putalpha(round_mask(outer.width, outer.height, rad + border))
+    layer.paste(tmp, (cx - border, cy - border), tmp)
+    card_rgba = card.convert("RGBA")
+    card_rgba.putalpha(round_mask(cw, ch, rad))
+    layer.paste(card_rgba, (cx, cy), card_rgba)
+    base = Image.alpha_composite(im.convert("RGBA"), layer)
+    d = ImageDraw.Draw(base)
+    def font(name, size):
+        for path in (
+            "/usr/share/fonts/truetype/dejavu/" + name,
+            "/usr/share/fonts/truetype/liberation/" + name.replace("DejaVuSans-Bold", "LiberationSans-Bold").replace("DejaVuSans", "LiberationSans"),
+        ):
+            if os.path.exists(path):
+                return ImageFont.truetype(path, size)
+        return ImageFont.load_default()
+    bold, title, body = font("DejaVuSans-Bold.ttf", 22), font("DejaVuSans-Bold.ttf", 72), font("DejaVuSans.ttf", 28)
+    pillf, namef, handlef = font("DejaVuSans-Bold.ttf", 24), font("DejaVuSans-Bold.ttf", 26), font("DejaVuSans.ttf", 22)
+    tx, ty = cx + 56, cy + 44
+    d.text((tx, ty), "A LITTLE SUPPORT.  A LITTLE MORE POSSIBILITY.", font=bold, fill=(255, 139, 198))
+    d.text((tx, ty + 48), "Pay Me To Exist", font=title, fill=(255, 255, 255))
+    text = "Like having me around? Help keep the human behind the music, instruments, and imagery going."
+    lines, cur, width = [], "", cw - 120
+    for word in text.split():
+        trial = (cur + " " + word).strip()
+        if d.textlength(trial, font=body) <= width:
+            cur = trial
+        else:
+            if cur: lines.append(cur)
+            cur = word
+    if cur: lines.append(cur)
+    by = ty + 48 + 90
+    for i, line in enumerate(lines):
+        d.text((tx, by + i * 38), line, font=body, fill=(201, 205, 209))
+    py, px = by + len(lines) * 38 + 28, tx
+    for label in ("$333 USD", "$777 USD", "Name your price"):
+        tw = d.textlength(label, font=pillf)
+        pw, ph = int(tw + 48), 56
+        d.rounded_rectangle((px, py, px + pw, py + ph), 28, fill=(0x34, 0x1c, 0x30), outline=(0xa3, 0x5a, 0x86), width=2)
+        bbox = d.textbbox((0, 0), label, font=pillf)
+        th = bbox[3] - bbox[1]
+        d.text((px + (pw - tw) / 2, py + (ph - th) / 2 - bbox[1]), label, font=pillf, fill=(255, 255, 255))
+        px += pw + 16
+    fy = cy + ch - 92
+    av_path = os.path.join(ROOT, "assets", "avatar.jpg")
+    if os.path.exists(av_path):
+        av = Image.open(av_path).convert("RGBA").resize((64, 64), Image.LANCZOS)
+        am = Image.new("L", (64, 64), 0)
+        ImageDraw.Draw(am).ellipse((0, 0, 63, 63), fill=255)
+        av.putalpha(am)
+        base.paste(av, (tx, fy), av)
+        nx = tx + 80
+    else:
+        nx = tx
+    d.text((nx, fy + 6), "Johnny Skyride", font=namef, fill=(231, 233, 234))
+    d.text((nx, fy + 36), "johnnyskyride.com", font=handlef, fill=(255, 139, 198))
+    buf = io.BytesIO()
+    base.convert("RGB").save(buf, "JPEG", quality=92, optimize=True, progressive=True)
+    return buf.getvalue()
+
+def write_exist_og():
+    os.makedirs(os.path.join(ROOT, "assets", "og"), exist_ok=True)
+    out = os.path.join(ROOT, "assets", "og", "exist.jpg")
+    try:
+        data = render_exist_og()
+    except Exception as e:
+        print(f"warning: couldn't draw the Pay Me To Exist card ({e})")
+        if os.path.exists(out):
+            return "/assets/og/exist.jpg"
+        raise
+    if not os.path.exists(out) or open(out, "rb").read() != data:
+        open(out, "wb").write(data)
+    return "/assets/og/exist.jpg"
+
+def write_exist_page():
+    """Thin share page with OG tags; real visitors are forwarded to the home-page box."""
+    image = write_exist_og()
+    p = {
+        "path": "/exist/",
+        "title": "Pay Me To Exist — Johnny Skyride",
+        "description": "Like having me around? Help keep the human behind the music, instruments, and imagery going.",
+        "image": image,
+        "alt": "Pay Me To Exist — Johnny Skyride",
+    }
+    meta = meta_block("home", p).replace('<meta name="jsr-start" content="home">\n', "")
+    html = (
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+        '<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        + meta + "\n"
+        '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">\n'
+        '<script>location.replace("/#exist");</script>\n'
+        "<style>html,body{margin:0;background:#000;color:#e7e9ea;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}"
+        "a{color:#ff6bb5}p{padding:24px 16px 0;text-align:center;max-width:40em;margin:0 auto}</style>\n"
+        "</head>\n<body>\n"
+        "<p><b>Pay Me To Exist</b> — Johnny Skyride</p>\n"
+        "<p>Like having me around? Help keep the human behind the music, instruments, and imagery going.</p>\n"
+        '<p><a href="/#exist">Open Pay Me To Exist →</a></p>\n'
+        '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{"token":"e7683559ff7748338c9c8a94d8551f62"}\'></script>\n'
+        "</body></html>\n"
+    )
+    dest_dir = os.path.join(ROOT, "exist")
+    os.makedirs(dest_dir, exist_ok=True)
+    open(os.path.join(dest_dir, "index.html"), "w", encoding="utf-8").write(html)
+    return ["exist/index.html", "assets/og/exist.jpg"]
+
+
 NOT_FOUND = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Johnny Skyride</title><meta name="robots" content="noindex">
@@ -376,6 +512,8 @@ NOT_FOUND = """<!DOCTYPE html>
   if (share && parts[1] && /^[A-Za-z0-9_-]+$/.test(parts[1])) { location.replace("/#" + share + parts[1]); return; }
   // a song page that isn't built yet: open the Music section on that song
   if (seg === "music" && parts[1] && /^[a-z0-9-]+$/.test(parts[1])) { location.replace("/music/#song-" + parts[1]); return; }
+  // Pay Me To Exist share page: open the home-page box
+  if (seg === "exist") { location.replace("/#exist"); return; }
   var dest = paths.indexOf("/" + seg + "/") >= 0 ? "/" + seg + "/" : "/";
   location.replace(dest + location.search + location.hash);
 })();
@@ -452,6 +590,7 @@ def main():
         os.makedirs(os.path.join(ROOT, "music", x["slug"]), exist_ok=True)
         open(os.path.join(ROOT, "music", x["slug"], "index.html"), "w", encoding="utf-8").write(doc)
         written.append(f"music/{x['slug']}/index.html")
+    written.extend(write_exist_page())
     paths = json.dumps([p["path"] for k, p in pages.items() if k != "home"])
     open(os.path.join(ROOT, "404.html"), "w", encoding="utf-8").write(NOT_FOUND % paths)
     written.append("404.html")

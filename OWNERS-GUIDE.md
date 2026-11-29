@@ -38,7 +38,7 @@ The site owner is **johnnyskyride@outlook.com**, and that must stay the **only**
 ## 2. How the site is built
 
 - `index.html` is the whole site (all sections, styles and code in one file).
-- After editing it, run `python3 tools/build-pages.py`. It copies `index.html` into each section's page so link previews work: `music/`, `collections/`, `imagery/`, `articles/`, `members/`, `sessions/`, the store pages `store/`, `store/skyforge/`, `store/skyforge-mobile/`, `store/sessions/`, and one `music/<slug>/` page per live song (plus `assets/og/<slug>.jpg`). It needs Python with Pillow (`pip install pillow`) and internet access to read live releases from Supabase. Commit `index.html` **together with** all those generated files.
+- After editing it, run `python3 tools/build-pages.py`. It copies `index.html` into each section's page so link previews work: `music/`, `collections/`, `imagery/`, `articles/`, `members/`, `sessions/`, the store pages `store/`, `store/skyforge/`, `store/skyforge-mobile/`, `store/sessions/`, one `music/<slug>/` page per live song (plus `assets/og/<slug>.jpg`), and the Pay Me To Exist share page `exist/` (plus `assets/og/exist.jpg`). It needs Python with Pillow (`pip install pillow`) and internet access to read live releases from Supabase. Commit `index.html` **together with** all those generated files.
 - **Fast images (sized copies).** `build-pages.py` also makes smaller WebP copies of the site's pictures in `assets/s/` (widths 160/540/720/1080/1600, never larger than the original) and lists them in the `<script type="application/json" id="jsr-sized">` block in `index.html`. Phones then download a copy that fits the screen (sharp on 3x screens) instead of the full-size file. Originals in `assets/` are never changed, and buyers' downloads (the private store bucket) aren't touched. Rules:
   - A picture in `index.html` gets copies when its `<img>` has `data-sz="<display width>"` (for example `data-sz="180px"` on song covers). The script fills in `srcset`/`sizes` itself. Home tiles use `data-bg="/assets/<file>"`.
   - The **Featured** and **Music** Home tiles are written into the HTML at build time (same rule as the page's code, pins included), so the right song shows instantly. Home also preloads the Featured picture.
@@ -299,7 +299,16 @@ The corner X minimizes it for the current tab session (`sessionStorage`, key
 it starts minimized so the Featured tile is on the first screen; tapping reopen keeps it
 open for that session. Desktop starts open. Blocked storage falls
 back to in-memory state. Keyboard focus follows minimize/reopen. Checkout anchors
-also work without JavaScript. Rebuild with `python3 tools/build-pages.py` after edits.
+also work without JavaScript.
+
+The box has a small Share button (same as the song cards: the device share sheet when
+available, otherwise it copies the link and shows "Link copied"). The share URL is
+`https://johnnyskyride.com/exist/`. That page carries the title "Pay Me To Exist — Johnny Skyride",
+a short description in the box's own wording, and a 1200×630 card at `assets/og/exist.jpg`
+(black/pink box style, with the Johnny Skyride name). Real visitors are forwarded to
+`/#exist` on the home page, which opens the box (even on phones, where it normally starts
+minimized) and scrolls it into view. `404.html` does the same forward if the page has not
+been rebuilt yet. Rebuild with `python3 tools/build-pages.py` after edits so `exist/` survives.
 
 All options are **one-time personal support**, no goods/rewards/subscription or
 charitable claim. Per owner's final **no tax** decision, `automatic_tax.enabled=false`

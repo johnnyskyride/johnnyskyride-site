@@ -704,6 +704,9 @@
 /* Homepage-only personal support banner. */
 .exist-banner{position:relative;margin:20px 20px 0;padding:24px;border:1px solid #754365;border-radius:18px;background:linear-gradient(125deg,#271326,#16181c 75%)}
 .exist-banner h2{margin:4px 36px 10px 0;font-size:clamp(24px,5vw,34px);line-height:1.15;letter-spacing:-.03em}
+.exist-hd{display:flex;align-items:center;gap:10px;margin:4px 36px 10px 0}
+.exist-hd h2{margin:0}
+.exist-share{flex:0 0 auto}
 .exist-kicker{color:#ff8bc6;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 .exist-banner p{margin:0 0 18px;color:#c9cdd1;line-height:1.5;max-width:48ch}
 .exist-close{position:absolute;right:10px;top:10px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#e7e9ea;font-size:26px;cursor:pointer}
@@ -760,7 +763,10 @@
       <aside class="exist-banner" id="exist-banner" aria-labelledby="exist-title">
         <button class="exist-close" id="exist-close" type="button" aria-label="Minimize Pay Me To Exist">×</button>
         <span class="exist-kicker">A little support. A little more possibility.</span>
-        <h2 id="exist-title" tabindex="-1">Pay Me To Exist</h2>
+        <div class="exist-hd">
+          <h2 id="exist-title" tabindex="-1">Pay Me To Exist</h2>
+          <button type="button" class="st-share exist-share" id="exist-share" onclick="shareExist()" aria-label="Share Pay Me To Exist" title="Share">↗</button>
+        </div>
         <p>Like having me around? Help keep the human behind the music, instruments, and imagery going.</p>
         <div class="exist-options" aria-label="One-time support options">
           <a data-exist-link="333" href="https://buy.stripe.com/dRm00l65c8Fy2ym9Tm4ow0i">$333 USD</a>
@@ -771,7 +777,7 @@
       </aside>
       <button class="exist-reopen" id="exist-reopen" type="button" aria-controls="exist-banner" aria-expanded="false" hidden>Pay Me To Exist ↗</button>
       <script>/* phones start minimized: set it before the first paint so nothing jumps (initExistBanner keeps it in sync) */
-      (function(){ try { var s = sessionStorage.getItem("jsr-exist-minimized-v1"); if (s === "1" || (s !== "0" && matchMedia("(max-width: 700px)").matches)) { document.getElementById("exist-banner").hidden = true; document.getElementById("exist-reopen").hidden = false; } } catch (e) {} })();</script>
+      (function(){ try { if (location.hash === "#exist" || /^\/exist\/?$/.test(location.pathname)) return; var s = sessionStorage.getItem("jsr-exist-minimized-v1"); if (s === "1" || (s !== "0" && matchMedia("(max-width: 700px)").matches)) { document.getElementById("exist-banner").hidden = true; document.getElementById("exist-reopen").hidden = false; } } catch (e) {} })();</script>
 
       <div class="hm-hd"><h1>Johnny Skyride</h1><div class="hm-sub">Johnny &amp; The Bots · instruments · imagery</div></div>
       <div class="hm-grid" id="hm-grid">
@@ -1330,12 +1336,26 @@ const EXIST_PAYMENT_LINKS = {"333": "https://buy.stripe.com/dRm00l65c8Fy2ym9Tm4o
     if(remember !== false) try { sessionStorage.setItem(key, minimized ? '1' : '0'); } catch (_) {}
     if(moveFocus) (minimized ? reopen : document.getElementById('exist-title')).focus();
   }
+  function fromShare(){
+    try { return location.hash === "#exist" || /^\/exist\/?$/.test(location.pathname); } catch (_) { return false; }
+  }
+  function openFromShare(){
+    setMinimized(false, false, true);
+    setTimeout(function(){ try { banner.scrollIntoView({ block: "start" }); } catch (_) {} }, 60);
+  }
+  try { window.openExistFromShare = openFromShare; } catch (_) {}
   // Phones (<700px) start minimized so the Featured tile is on the first screen; desktop starts open.
-  // An X or reopen tap this session wins either way.
-  let saved = null;
-  try { saved = sessionStorage.getItem(key); } catch (_) {}
-  const minimized = saved === '1' || (saved !== '0' && window.matchMedia('(max-width: 700px)').matches);
-  setMinimized(minimized, false, false);
+  // An X or reopen tap this session wins either way. A /exist/ or /#exist share visit always opens the box.
+  // Blocked storage stays open (in-memory only) so it matches the early script, which also bails out.
+  let saved = null, storageBlocked = false;
+  try { saved = sessionStorage.getItem(key); } catch (_) { storageBlocked = true; }
+  if (fromShare()) openFromShare();
+  else if (storageBlocked) setMinimized(false, false, false);
+  else {
+    const phone = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 700px)").matches;
+    const minimized = saved === '1' || (saved !== '0' && phone);
+    setMinimized(minimized, false, false);
+  }
   close.addEventListener('click', () => setMinimized(true, true));
   reopen.addEventListener('click', () => setMinimized(false, true));
   document.querySelectorAll('[data-exist-link]').forEach(link => {
@@ -2917,6 +2937,7 @@ function focusSong(slug){
   setTimeout(() => el.scrollIntoView({ block: "start" }), 60);
 }
 function shareSong(slug){ shareLink(SHARE_ORIGIN + "/music/" + slug + "/"); }
+function shareExist(){ shareLink(SHARE_ORIGIN + "/exist/"); }
 // Share button next to every song title (static singles and timed releases).
 function decorateSongs(){
   document.querySelectorAll("#music .song[id^='song-']").forEach(el => {
@@ -3529,6 +3550,13 @@ async function flashComment(kind, ownerId, cid){
 async function handleDeepLink(){
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch {}
+  if (h === "exist") {
+    if (document.getElementById("home") && !document.getElementById("home").classList.contains("on")) {
+      navKeepHash = true; try { show("home", { noScroll: true }); } finally { navKeepHash = false; }
+    }
+    try { if (typeof openExistFromShare === "function") openExistFromShare(); } catch (_) {}
+    return;
+  }
   const tm = h.match(/^tag-(.+)$/);
   if (tm) { setFeedFilter({ tag: tm[1].toLowerCase() }); setTimeout(() => { const f = document.querySelector(".feed-tools"); if (f) f.scrollIntoView({ block: "start" }); }, 400); return; }
   if (feedFilter.tag && !h) { setFeedFilter({}, true); }
@@ -3570,7 +3598,7 @@ function restoreReturnTo(){
   if (!r) return;
   localStorage.removeItem("jsr-return-to");
   if (!r.path || Date.now() - (r.at || 0) > 3600 * 1000) return;
-  if (location.pathname !== "/" || /^#((c|ac|post)-|forum)/.test(location.hash)) return;  // already somewhere specific
+  if (location.pathname !== "/" || /^#((c|ac|post)-|forum|exist$)/.test(location.hash)) return;  // already somewhere specific
   const u = new URL(r.path, location.origin);
   const id = pageFromPath(u.pathname);
   try { history.replaceState({ page: id }, "", pagePath(id) + u.search + u.hash); } catch {}
@@ -3604,7 +3632,7 @@ function restoreReturnTo(){
   }
 })();
 if (feedFilter.tag) window.addEventListener("load", () => { const b = document.getElementById("feed-search"); if (b) b.value = "#" + feedFilter.tag; });
-if (/^#((c|ac|post)-|forum)/.test(location.hash)) {
+if (/^#((c|ac|post)-|forum|exist$)/.test(location.hash)) {
   const go = () => setTimeout(handleDeepLink, 300);
   if (document.readyState === "complete") go(); else window.addEventListener("load", go);
 }
