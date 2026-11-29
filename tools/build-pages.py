@@ -368,17 +368,17 @@ def home_tiles(src, songs_static, live, man):
 
 
 def render_exist_og():
-    """1200x630 card of the Pay Me To Exist box, in the site's black/pink theme, with the Johnny Skyride name."""
+    """1200x630 card of the Pay Me To Exist box, in the site's gunmetal/blue theme, with the Johnny Skyride name."""
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
     W, H = 1200, 630
-    im = Image.new("RGB", (W, H), (0, 0, 0))
-    glow = Image.new("RGB", (W, H), (0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((-80, -60, 1280, 700), fill=(60, 16, 42))
+    im = Image.new("RGB", (W, H), (0x2f, 0x33, 0x38))
+    glow = Image.new("RGB", (W, H), (0x2f, 0x33, 0x38))
+    ImageDraw.Draw(glow).ellipse((-80, -60, 1280, 700), fill=(22, 51, 68))
     im = Image.blend(im, glow.filter(ImageFilter.GaussianBlur(80)), 0.55)
     cx, cy, cw, ch, rad, border = 70, 70, 1060, 490, 32, 3
     card = Image.new("RGB", (cw, ch), (22, 24, 28))
     pix = card.load()
-    r0, g0, b0, r1, g1, b1 = 0x27, 0x13, 0x26, 0x16, 0x18, 0x1c
+    r0, g0, b0, r1, g1, b1 = 0x16, 0x30, 0x40, 0x2a, 0x2e, 0x33
     den = cw * 0.55 + ch * 0.85
     for y in range(ch):
         for x in range(cw):
@@ -389,7 +389,7 @@ def render_exist_og():
         ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
         return m
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    outer = Image.new("RGB", (cw + border * 2, ch + border * 2), (0x75, 0x43, 0x65))
+    outer = Image.new("RGB", (cw + border * 2, ch + border * 2), (0x43, 0x65, 0x75))
     tmp = Image.new("RGBA", outer.size)
     tmp.paste(outer, (0, 0))
     tmp.putalpha(round_mask(outer.width, outer.height, rad + border))
@@ -410,7 +410,7 @@ def render_exist_og():
     bold, title, body = font("DejaVuSans-Bold.ttf", 22), font("DejaVuSans-Bold.ttf", 72), font("DejaVuSans.ttf", 28)
     pillf, namef, handlef = font("DejaVuSans-Bold.ttf", 24), font("DejaVuSans-Bold.ttf", 26), font("DejaVuSans.ttf", 22)
     tx, ty = cx + 56, cy + 44
-    d.text((tx, ty), "A LITTLE SUPPORT.  A LITTLE MORE POSSIBILITY.", font=bold, fill=(255, 139, 198))
+    d.text((tx, ty), "A LITTLE SUPPORT.  A LITTLE MORE POSSIBILITY.", font=bold, fill=(142, 200, 255))
     d.text((tx, ty + 48), "Pay Me To Exist", font=title, fill=(255, 255, 255))
     text = "Like having me around? Help keep the human behind the music, instruments, and imagery going."
     lines, cur, width = [], "", cw - 120
@@ -429,7 +429,7 @@ def render_exist_og():
     for label in ("$333 USD", "$777 USD", "Name your price"):
         tw = d.textlength(label, font=pillf)
         pw, ph = int(tw + 48), 56
-        d.rounded_rectangle((px, py, px + pw, py + ph), 28, fill=(0x34, 0x1c, 0x30), outline=(0xa3, 0x5a, 0x86), width=2)
+        d.rounded_rectangle((px, py, px + pw, py + ph), 28, fill=(0x1c, 0x33, 0x44), outline=(0x5a, 0x8a, 0xaa), width=2)
         bbox = d.textbbox((0, 0), label, font=pillf)
         th = bbox[3] - bbox[1]
         d.text((px + (pw - tw) / 2, py + (ph - th) / 2 - bbox[1]), label, font=pillf, fill=(255, 255, 255))
@@ -446,7 +446,7 @@ def render_exist_og():
     else:
         nx = tx
     d.text((nx, fy + 6), "Johnny Skyride", font=namef, fill=(231, 233, 234))
-    d.text((nx, fy + 36), "johnnyskyride.com", font=handlef, fill=(255, 139, 198))
+    d.text((nx, fy + 36), "johnnyskyride.com", font=handlef, fill=(142, 200, 255))
     buf = io.BytesIO()
     base.convert("RGB").save(buf, "JPEG", quality=92, optimize=True, progressive=True)
     return buf.getvalue()
@@ -482,8 +482,9 @@ def write_exist_page():
         + meta + "\n"
         '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">\n'
         '<script>location.replace("/#exist");</script>\n'
-        "<style>html,body{margin:0;background:#000;color:#e7e9ea;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}"
-        "a{color:#ff6bb5}p{padding:24px 16px 0;text-align:center;max-width:40em;margin:0 auto}</style>\n"
+        '<link rel="stylesheet" href="/assets/theme-keycaps.css">\n'
+        "<style>html,body{margin:0;background:var(--bg, #000);color:var(--text, #e7e9ea);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}"
+        "a{color:var(--accent, #ff6bb5)}p{padding:24px 16px 0;text-align:center;max-width:40em;margin:0 auto}</style>\n"
         "</head>\n<body>\n"
         "<p><b>Pay Me To Exist</b> — Johnny Skyride</p>\n"
         "<p>Like having me around? Help keep the human behind the music, instruments, and imagery going.</p>\n"
@@ -501,7 +502,7 @@ NOT_FOUND = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Johnny Skyride</title><meta name="robots" content="noindex">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-<style>html,body{margin:0;background:#000;color:#e7e9ea;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}a{color:#ff6bb5}p{padding:40px 16px;text-align:center}</style>
+<link rel="stylesheet" href="/assets/theme-keycaps.css"><style>html,body{margin:0;background:var(--bg, #000);color:var(--text, #e7e9ea);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}a{color:var(--accent, #ff6bb5)}p{padding:40px 16px;text-align:center}</style>
 <script>
 (function(){
   var paths = %s;

@@ -38,7 +38,7 @@ The site owner is **johnnyskyride@outlook.com**, and that must stay the **only**
 ## 2. How the site is built
 
 - `index.html` is the whole site (all sections, styles and code in one file).
-- After editing it, run `python3 tools/build-pages.py`. It copies `index.html` into each section's page so link previews work: `music/`, `collections/`, `imagery/`, `articles/`, `members/`, `sessions/`, the store pages `store/`, `store/skyforge/`, `store/skyforge-mobile/`, `store/sessions/`, one `music/<slug>/` page per live song (plus `assets/og/<slug>.jpg`), and the Pay Me To Exist share page `exist/` (plus `assets/og/exist.jpg`). It needs Python with Pillow (`pip install pillow`) and internet access to read live releases from Supabase. Commit `index.html` **together with** all those generated files.
+- After editing it, run `python3 tools/build-pages.py`. It copies `index.html` into each section's page so link previews work: `music/`, `collections/`, `imagery/`, `articles/`, `members/`, `sessions/`, the store pages `store/`, `store/skyforge/`, `store/skyforge-mobile/`, `store/sessions/`, one `music/<slug>/` page per live song (plus `assets/og/<slug>.jpg`), and the Pay Me To Exist share page `exist/` (plus `assets/og/exist.jpg`). It needs Python with Pillow (`pip install pillow`) and internet access to read live releases from Supabase. Commit `index.html` **together with** all those generated files. The keycaps theme (`assets/theme-keycaps.css`) is linked from `index.html` and is copied into those generated pages; see **Site theme** below.
 - **Fast images (sized copies).** `build-pages.py` also makes smaller WebP copies of the site's pictures in `assets/s/` (widths 160/540/720/1080/1600, never larger than the original) and lists them in the `<script type="application/json" id="jsr-sized">` block in `index.html`. Phones then download a copy that fits the screen (sharp on 3x screens) instead of the full-size file. Originals in `assets/` are never changed, and buyers' downloads (the private store bucket) aren't touched. Rules:
   - A picture in `index.html` gets copies when its `<img>` has `data-sz="<display width>"` (for example `data-sz="180px"` on song covers). The script fills in `srcset`/`sizes` itself. Home tiles use `data-bg="/assets/<file>"`.
   - The **Featured** and **Music** Home tiles are written into the HTML at build time (same rule as the page's code, pins included), so the right song shows instantly. Home also preloads the Featured picture.
@@ -291,6 +291,30 @@ Covers every notification email the `notify` function sends (forum replies, comm
 Visitor stats are in Cloudflare Web Analytics: sign in at dash.cloudflare.com, then Analytics & Logs > Web Analytics > johnnyskyride.com. The tracking snippet (a cloudflareinsights script tag) sits just before </body> in index.html and the hand-written pages (dl, unsubscribe, 404, thanks). It uses no cookies. If you add a new hand-written page, copy that script tag into it.
 
 
+
+## Site theme (keycaps)
+
+The live look is in `assets/theme-keycaps.css`, linked from `index.html` and copied into the generated section pages by `tools/build-pages.py`. `index.html` keeps the original pink color defaults in `:root`; the theme file overrides them to a dark gunmetal background, blue accents, and IBM Model M-style keycaps on the desktop side menu. Phones keep the two-row nav, with gunmetal chrome and a blue active underline.
+
+**To revert** to the previous black/pink look: remove the `<link rel="stylesheet" href="/assets/theme-keycaps.css">` from `index.html`, re-run `python3 tools/build-pages.py`, and commit the generated pages. Standalone pages (`thanks.html`, `dl/`, `unsubscribe/`, `404.html`, `exist/`) link the same file and fall back to the old colors if it is removed. Share stubs under `/p/` and `/c/` pick up the theme when the share-pages GitHub Action next rebuilds them (`tools/build-shares.py` already uses the same fallback).
+
+Colors used by the theme:
+
+| Token | Hex | Use |
+|---|---|---|
+| Background | `#2f3338` | Page gunmetal |
+| Panel | `#26292e` | Chrome / side plate neighbor |
+| Card | `#3a3f46` | Cards and raised surfaces |
+| Border | `#4a5058` | Dividers |
+| Text | `#eef0f2` | Body text |
+| Muted | `#a8aeb5` | Secondary text |
+| Accent | `#4ea3ff` | Links, buttons, active UI (was pink `#ff6bb5`) |
+| Accent strong | `#3b96f5` | Hover/focus links |
+| Accent soft | `#7cc4ff` | Link hover |
+| Accent light | `#8ec8ff` | Kickers and focus rings |
+
+Keycap face colors (legends are `#1a1714`): Home cyan `#6fd3d8`, Board mustard `#e0b84e`, Articles putty `#d7c4a3`, Music orange `#e08a4a`, Collections mint `#8fd4a8`, Imagery lilac `#c4a8e0`, Sessions grey `#c5c8ce`, Members ice `#8bb8e8`, Store peach `#e8b4a0`, logo and profile putty `#cfc3ad`. Stripe Buy buttons stay `#635bff`. Delete/danger red and gold badges are unchanged.
+
 ## Pay Me To Exist
 
 Homepage-only banner lives inside `#home`; other navigation sections do not show it.
@@ -305,7 +329,7 @@ The box has a small Share button (same as the song cards: the device share sheet
 available, otherwise it copies the link and shows "Link copied"). The share URL is
 `https://johnnyskyride.com/exist/`. That page carries the title "Pay Me To Exist — Johnny Skyride",
 a short description in the box's own wording, and a 1200×630 card at `assets/og/exist.jpg`
-(black/pink box style, with the Johnny Skyride name). Real visitors are forwarded to
+(gunmetal/blue box style matching the live theme, with the Johnny Skyride name). Real visitors are forwarded to
 `/#exist` on the home page, which opens the box (even on phones, where it normally starts
 minimized) and scrolls it into view. `404.html` does the same forward if the page has not
 been rebuilt yet. Rebuild with `python3 tools/build-pages.py` after edits so `exist/` survives.
