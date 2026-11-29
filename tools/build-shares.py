@@ -377,7 +377,7 @@ STUB = """<!doctype html>
 <meta name="twitter:image" content="{image}">
 <meta name="twitter:image:alt" content="{alt}">
 <script>location.replace({target_js});</script>
-<style>body{{background:#000;color:#e7e9ea;font:16px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:40px auto;padding:0 16px}}a{{color:#ff6bb5}}p{{white-space:pre-wrap}}</style>
+<link rel="stylesheet" href="/assets/theme-keycaps.css"><style>body{{background:var(--bg, #000);color:var(--text, #e7e9ea);font:16px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:40px auto;padding:0 16px}}a{{color:var(--accent, #ff6bb5)}}p{{white-space:pre-wrap}}</style>
 </head><body>
 <p><b>{name_html}</b> <span style="color:#71767b">@{handle_html}</span></p>
 <p>{text_html}</p>

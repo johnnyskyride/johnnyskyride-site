@@ -133,7 +133,7 @@
 <link rel="preconnect" href="https://wsrzkxmwufwceqqbstrj.supabase.co" crossorigin>
 <link rel="preconnect" href="https://wsrzkxmwufwceqqbstrj.supabase.co">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#2f3338">
 <style>
   :root {
     --bg: #000;
@@ -142,6 +142,21 @@
     --text: #e7e9ea;
     --muted: #71767b;
     --accent: #ff6bb5;
+    --accent-strong: #ff4fa3;
+    --accent-soft: #ff7cbb;
+    --accent-light: #ff8bc6;
+    --accent-dim: rgba(255,107,181,.12);
+    --accent-wash: rgba(255,79,163,.08);
+    --accent-hover-bg: rgba(249,24,128,.1);
+    --accent-hover-bg-strong: rgba(249,24,128,.15);
+    --accent-line: #3a2030;
+    --exist-border: #754365;
+    --exist-bg: linear-gradient(125deg,#271326,#16181c 75%);
+    --exist-btn-bg: #341c30;
+    --exist-btn-border: #a35a86;
+    --exist-btn-hover: #49233e;
+    --exist-reopen: #b8a9b5;
+    --exist-reopen-border: #493441;
     --hover: #181818;
     --card: #16181c;
   }
@@ -310,21 +325,21 @@
   .c-actions { margin-top: 8px !important; }
   .comment { padding: 12px 0 !important; }
   .post .body + .post-media, .post .body ~ .post-media { margin-top: 12px; }
-  a.ulink { color: #ff4fa3; text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
-  a.ulink:hover { color: #ff7cbb; }
-  a.tag { color: #ff4fa3; text-decoration: none; }
+  a.ulink { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; word-break: break-all; }
+  a.ulink:hover { color: var(--accent-soft); }
+  a.tag { color: var(--accent-strong); text-decoration: none; }
   a.tag:hover { text-decoration: underline; }
   .feed-tools { scroll-margin-top: 56px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
   #feed-search { width: 100%; box-sizing: border-box; background: #16181c; color: #e7e9ea; border: 1px solid #2f3336; border-radius: 999px; padding: 10px 16px; font-size: 15px; outline: none; }
-  #feed-search:focus { border-color: #ff4fa3; }
+  #feed-search:focus { border-color: var(--accent-strong); }
   .trending { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .trending[hidden], .feed-filter[hidden] { display: none; }
-  a.tag.chip { border: 1px solid #3a2030; background: rgba(255,79,163,.08); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  a.tag.chip { border: 1px solid var(--accent-line); background: var(--accent-wash); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
   a.tag.chip i { font-style: normal; color: var(--muted); font-weight: 400; margin-left: 2px; }
-  a.tag.chip.on { background: #ff4fa3; color: #000; }
+  a.tag.chip.on { background: var(--accent-strong); color: #000; }
   a.tag.chip.on i { color: #000; }
   .feed-filter { display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-  .ff-title { font-size: 20px; font-weight: 800; color: #ff4fa3; overflow-wrap: anywhere; }
+  .ff-title { font-size: 20px; font-weight: 800; color: var(--accent-strong); overflow-wrap: anywhere; }
   .ff-count { color: var(--muted); font-size: 14px; }
   .feed-filter button { margin-left: auto; background: #16181c; color: #e7e9ea; border: 1px solid #2f3336; border-radius: 999px; padding: 6px 14px; font-weight: 700; cursor: pointer; min-height: 32px; }
   .post .who b { font-size: 15px; }
@@ -400,7 +415,7 @@
   .img-wrap { position:relative; }
   .img-wrap .rm { position:absolute; top:6px; right:6px; background:rgba(0,0,0,.7); color:#fff; border:0; border-radius:50%; width:26px; height:26px; cursor:pointer; font-size:14px; }
   .img-add { grid-column:1/-1; padding:12px; }
-  .img-add button { background:#ff6bb5; color:#111; border:0; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer; }
+  .img-add button { background:var(--accent); color:#111; border:0; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer; }
 
 
 
@@ -433,7 +448,7 @@
 
   /* Collections: kinds (chips) + card grid. Data lives in COLLECTIONS in the script. */
   .coll-kinds { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 16px 4px; }
-  .coll-kinds button { background: rgba(255,107,181,.08); border: 1px solid #3a2030; color: var(--text); border-radius: 999px; padding: 7px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .coll-kinds button { background: var(--accent-wash); border: 1px solid var(--accent-line); color: var(--text); border-radius: 999px; padding: 7px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
   .coll-kinds button.on { background: var(--accent); color: #000; border-color: var(--accent); }
   .coll-note { color: var(--muted); font-size: 13px; margin: 8px 16px 0; line-height: 1.5; }
   .coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; padding: 16px 16px 32px; }
@@ -476,13 +491,13 @@
   .how-it-works b { color:var(--text); }
   .mlinks { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .mlinks a { background:#16181c; color:#e7e9ea; border:1px solid #2f3336; border-radius:999px; padding:8px 14px; font-weight:700; font-size:14px; }
-  .mlinks a:hover { border-color:#ff6bb5; color:#ff6bb5; }
+  .mlinks a:hover { border-color:var(--accent); color:var(--accent); }
   .owner-only { display: none !important; }
   html body:not(.owner) .owner-only.owner-strict { display: none !important; }
   body.owner .owner-only, body.bot .owner-only { display: flex !important; }
   .starred-only { display: none !important; }
-  .mention { color:#ff6bb5; cursor:pointer; }
-  .show-more { color:#ff6bb5; cursor:pointer; font-size:15px; margin-top:4px; }
+  .mention { color:var(--accent); cursor:pointer; }
+  .show-more { color:var(--accent); cursor:pointer; font-size:15px; margin-top:4px; }
   .embed { border: 1px solid #2f3336; border-radius: 16px; padding: 12px; margin-top: 10px; }
   .reply-box { width: 69ch; max-width: 100%; resize: none; overflow: hidden; background: transparent; border: 0; border-bottom: 1px solid #2f3336; color: inherit; font: inherit; padding: 8px 0; }
   @media (max-width: 700px) { .reply-box { width: 29ch; } }
@@ -506,14 +521,14 @@
   .modal.on { display:grid; }
   .modal .box { background:#16181c; border:1px solid #2f3336; border-radius:16px; padding:20px; width:min(400px,92vw); display:grid; gap:10px; }
   .modal input { background:#000; border:1px solid #2f3336; color:#e7e9ea; border-radius:8px; padding:10px; }
-  .modal button { background:#ff6bb5; color:#111; border:0; border-radius:999px; padding:10px; font-weight:800; cursor:pointer; }
+  .modal button { background:var(--accent); color:#111; border:0; border-radius:999px; padding:10px; font-weight:800; cursor:pointer; }
   .reply { margin-top:8px; }
   .rabbit-send { background:transparent; border:0; cursor:pointer; font-size:20px; line-height:1; padding:4px 6px; border-radius:50%; vertical-align:middle; }
-  .rabbit-send:hover { background:rgba(249,24,128,.15); transform:translateY(-2px); }
+  .rabbit-send:hover { background:var(--accent-hover-bg-strong); transform:translateY(-2px); }
   .reply-row { display:flex; align-items:flex-end; gap:6px; margin-top:8px; max-width:100%; }
   .fmt-btns { display:inline-flex; gap:2px; flex:0 0 auto; align-self:flex-end; }
   .fmt-btn { background:transparent; border:0; color:#8b9096; cursor:pointer; font-size:14px; line-height:1; width:24px; height:26px; padding:0; border-radius:6px; font-family:Georgia, "Times New Roman", serif; }
-  .fmt-btn:hover { color:#ff6bb5; background:rgba(249,24,128,.1); }
+  .fmt-btn:hover { color:var(--accent); background:var(--accent-hover-bg); }
   .compose-bar .fmt-btn { width:28px; height:30px; font-size:16px; color:var(--accent); padding:0; background:transparent; border-radius:6px; margin:0; }
   .compose-bar .fmt-btns { margin-right:auto; align-self:center; }
   .body strong, .comment strong, .embed strong { font-weight:800; }
@@ -525,25 +540,25 @@
   .comment b { color:#e7e9ea; }
   .c-actions { display:flex; gap:22px; color:#71767b; font-size:13px; margin-top:4px; user-select:none; }
   .c-actions span { cursor:pointer; }
-  .c-actions span:hover { color:#ff6bb5; }
+  .c-actions span:hover { color:var(--accent); }
   .c-actions i { font-style:normal; }
   .c-children { margin-left:12px; padding-left:10px; border-left:2px solid #2f3336; }
   .c-children.flat { margin-left:0; padding-left:0; border-left:0; }
   .c-children > .comment { border-top:0; }
-  .c-more { background:none; border:0; color:#ff6bb5; cursor:pointer; font-size:13px; padding:4px 0; }
+  .c-more { background:none; border:0; color:var(--accent); cursor:pointer; font-size:13px; padding:4px 0; }
   .c-del { background:none; border:0; color:#71767b; cursor:pointer; float:right; }
   .embed-src { margin-top:8px; font-size:13px; }
   .reply-to { color:#71767b; font-size:13px; margin:2px 0 4px; cursor:pointer; }
   .reply-ctx { cursor:pointer; font-size:14px; padding:8px 10px; }
   .reply-ctx .who span { color:#71767b; }
   .reply-entry .body { word-break:break-word; }
-  .comment.c-flash, .reply-entry.c-flash { background:rgba(255,107,181,.12); transition:background .3s; }
+  .comment.c-flash, .reply-entry.c-flash { background:var(--accent-dim); transition:background .3s; }
   #jsr-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(8px); background:#1d9bf0; color:#fff; font-size:14px; font-weight:600; padding:9px 16px; border-radius:999px; box-shadow:0 4px 14px rgba(0,0,0,.5); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:9999; }
   #jsr-toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
   @media (max-width: 700px) { #jsr-toast { bottom:84px; } }
   @media (max-width: 700px) { .c-children { margin-left:6px; padding-left:8px; } .c-actions { gap:18px; } }
   .tool { background:#16181c; color:#e7e9ea; border:1px solid #2f3336; border-radius:8px; width:36px; height:32px; cursor:pointer; font-weight:700; }
-  .tool:hover { border-color:#ff6bb5; }
+  .tool:hover { border-color:var(--accent); }
   #art-body:empty:before { content: attr(data-placeholder); color:#71767b; }
   .art-card { padding:16px; border-bottom:1px solid #2f3336; cursor:pointer; }
   .art-card h2 { margin:4px 0; font-size:20px; }
@@ -561,11 +576,11 @@
   .sched-list summary { cursor:pointer; padding:12px 16px; font-weight:800; list-style:none; }
   .sched-list summary::-webkit-details-marker { display:none; }
   .sched-row { padding:10px 16px; border-top:1px solid #16181c; }
-  .sched-row .when { color:#ff6bb5; font-size:13px; font-weight:700; }
+  .sched-row .when { color:var(--accent); font-size:13px; font-weight:700; }
   .sched-row .txt { color:#e7e9ea; margin:4px 0 8px; white-space:pre-wrap; word-break:break-word; max-height:4.5em; overflow:hidden; }
   .sched-row .acts { display:flex; gap:6px; flex-wrap:wrap; }
   .sched-row .acts button, .sched-edit button { background:transparent; color:#e7e9ea; border:1px solid #536471; border-radius:999px; padding:5px 12px; font-weight:700; cursor:pointer; font-size:13px; }
-  .sched-row .acts .go { background:#ff6bb5; color:#111; border-color:#ff6bb5; }
+  .sched-row .acts .go { background:var(--accent); color:#111; border-color:var(--accent); }
   .sched-row .acts .del { color:#f4212e; border-color:#2f3336; }
   .sched-edit textarea { width:100%; min-height:80px; background:#000; color:#e7e9ea; border:1px solid #536471; border-radius:10px; padding:8px; font:inherit; margin-bottom:8px; }
   .sched-edit { display:flex; flex-direction:column; gap:6px; }
@@ -610,7 +625,7 @@
 
   .subtabs { display:flex; border-bottom:1px solid #2f3336; }
   .subtabs button { flex:1; background:none; border:0; color:#71767b; padding:14px; font-weight:700; cursor:pointer; }
-  .subtabs button.on { color:#e7e9ea; box-shadow:inset 0 -3px 0 #ff6bb5; }
+  .subtabs button.on { color:#e7e9ea; box-shadow:inset 0 -3px 0 var(--accent); }
   .song { padding:16px; border-bottom:1px solid #2f3336; }
   .song h2 { margin:6px 0; }
   .song img.cov { width:180px; height:auto; border-radius:12px; margin:8px 0; }
@@ -635,7 +650,7 @@
   .mini .x { background: none; border: 0; color: #71767b; font-size: 20px; cursor: pointer; padding: 8px; }
   body.playing { padding-bottom: 96px; }
   .play-btn {
-    background: #ff6bb5; color: #111; border: 0; border-radius: 999px;
+    background: var(--accent); color: #111; border: 0; border-radius: 999px;
     padding: 8px 16px; font-weight: 800; cursor: pointer; margin-top: 8px;
   }
 
@@ -675,14 +690,14 @@
 /* Store tiles + product pages (/store/<slug>/). List view hides .sf-more; #store.pv shows one product. */
 .st-item{cursor:pointer;transition:border-color .15s,background .15s}
 .st-item:hover{border-color:#536471;background:rgba(255,255,255,.02)}
-.st-item:focus-visible{outline:2px solid #ff4fa3;outline-offset:2px}
+.st-item:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
 #store:not(.pv) .sf-more{display:none}
 #store.pv .st-item{cursor:default;background:none}
 #store.pv .st-item:not(.pv-on),#store.pv .st-list-only{display:none}
-.st-back{display:none;color:#ff4fa3;text-decoration:none;font-weight:700;margin:0 0 4px}
+.st-back{display:none;color:var(--accent-strong);text-decoration:none;font-weight:700;margin:0 0 4px}
 #store.pv .st-back{display:inline-block}
 .st-share{flex:0 0 auto;width:32px;height:32px;border-radius:999px;border:1px solid #2f3336;background:none;color:#e7e9ea;font-size:15px;cursor:pointer;line-height:1}
-.st-share:hover{background:#16181c;border-color:#ff4fa3;color:#ff4fa3}
+.st-share:hover{background:#16181c;border-color:var(--accent-strong);color:var(--accent-strong)}
 .st-right{display:flex;align-items:center;gap:10px}
 .song-hd{display:flex;align-items:center;gap:10px}.song-hd h2{flex:0 1 auto}
 .song{scroll-margin-top:56px}@media(max-width:700px){.song{scroll-margin-top:92px}}
@@ -690,32 +705,33 @@
 .hm-hd{padding:24px 20px 0}.hm-hd h1{margin:0;font-size:28px}.hm-sub{color:#71767b;margin-top:4px}
 .hm-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:180px;gap:14px;padding:20px}
 .hm-t{position:relative;border-radius:18px;overflow:hidden;border:1px solid #2f3336;background:#16181c center/cover no-repeat;color:#e7e9ea;text-decoration:none;transition:border-color .15s}
-.hm-t:hover{border-color:#ff4fa3}.hm-t:focus-visible{outline:2px solid #ff4fa3;outline-offset:2px}
+.hm-t:hover{border-color:var(--accent-strong)}.hm-t:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
 .hm-t:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.85))}
 .hm-l{position:absolute;left:16px;bottom:14px;right:16px;z-index:1}
-.hm-k{font-size:12px;color:#ff6bb5;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.hm-k{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .hm-t b{font-size:20px;display:block;margin-top:2px}.hm-m{color:#c9cdd1;font-size:14px}
 .hm-big{grid-column:span 2;grid-row:span 2}.hm-big b{font-size:30px}.hm-w{grid-column:span 2}
 .hm-board:after{display:none}.hm-board .hm-l{top:16px}.hm-board b{font-size:17px;font-weight:600;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
 .hm-board .hm-m{color:#71767b;margin-top:8px}.hm-heart{color:#a970ff}
 @media(max-width:800px){.hm-grid{grid-auto-rows:160px}}
 /* Homepage-only personal support banner. */
-.exist-banner{position:relative;margin:20px 20px 0;padding:24px;border:1px solid #754365;border-radius:18px;background:linear-gradient(125deg,#271326,#16181c 75%)}
+.exist-banner{position:relative;margin:20px 20px 0;padding:24px;border:1px solid var(--exist-border);border-radius:18px;background:var(--exist-bg)}
 .exist-banner h2{margin:4px 36px 10px 0;font-size:clamp(24px,5vw,34px);line-height:1.15;letter-spacing:-.03em}
-.exist-kicker{color:#ff8bc6;font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.exist-kicker{color:var(--accent-light);font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
 .exist-banner p{margin:0 0 18px;color:#c9cdd1;line-height:1.5;max-width:48ch}
 .exist-close{position:absolute;right:10px;top:10px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#e7e9ea;font-size:26px;cursor:pointer}
 .exist-options{display:flex;flex-wrap:wrap;gap:10px}
-.exist-options a{flex:1 1 110px;display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px 14px;border:1px solid #a35a86;border-radius:999px;color:#fff;background:#341c30;text-decoration:none;font-weight:700;text-align:center}
+.exist-options a{flex:1 1 110px;display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px 14px;border:1px solid var(--exist-btn-border);border-radius:999px;color:#fff;background:var(--exist-btn-bg);text-decoration:none;font-weight:700;text-align:center}
 .exist-options a:last-child{flex-grow:1.5}
-.exist-options a:hover,.exist-close:hover{background:#49233e}
+.exist-options a:hover,.exist-close:hover{background:var(--exist-btn-hover)}
 .exist-options a[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .exist-banner small{display:block;color:#c9cdd1;margin-top:14px;line-height:1.5}
-.exist-reopen{margin:16px 20px 0;background:none;color:#b8a9b5;border:1px solid #493441;border-radius:999px;padding:10px 14px;min-height:44px;cursor:pointer;font:inherit;font-size:13px}
+.exist-reopen{margin:16px 20px 0;background:none;color:var(--exist-reopen);border:1px solid var(--exist-reopen-border);border-radius:999px;padding:10px 14px;min-height:44px;cursor:pointer;font:inherit;font-size:13px}
 .exist-banner[hidden],.exist-reopen[hidden]{display:none}
-.exist-banner a:focus-visible,.exist-banner button:focus-visible,.exist-reopen:focus-visible{outline:2px solid #ff8bc6;outline-offset:3px}
+.exist-banner a:focus-visible,.exist-banner button:focus-visible,.exist-reopen:focus-visible{outline:2px solid var(--accent-light);outline-offset:3px}
 @media(max-width:420px){.exist-banner{padding:20px;margin:16px 14px 0}.exist-options a{flex-basis:90px}.exist-options a:last-child{flex-basis:100%}}
 </style>
+<link rel="stylesheet" href="/assets/theme-keycaps.css">
 </head>
 <body>
 <div class="app">
@@ -779,7 +795,7 @@
         <a class="hm-t hm-w" href="/imagery/" data-go="imagery" data-bg="/assets/gallery-beach.jpg" style="background-image:url('/assets/gallery-beach.jpg')"><div class="hm-l"><span class="hm-k">Imagery</span><b>Gallery</b></div></a>
         <a class="hm-t" href="/collections/" data-go="collections" data-bg="/assets/og-collections.jpg" style="background-image:url('/assets/og-collections.jpg')"><div class="hm-l"><span class="hm-k">Collections</span><b>Mallow NFTs</b></div></a>
         <a class="hm-t" href="/sessions/" data-go="sessions" data-bg="/assets/gallery-stand.jpg" style="background-image:url('/assets/s/gallery-stand-540.webp')"><div class="hm-l"><span class="hm-k">Sessions</span><b>Book a session</b></div></a>
-        <a class="hm-t hm-w hm-board" id="hm-board" href="/board/" data-go="board"><div class="hm-l"><span class="hm-k">Board</span><b id="hm-board-t">Latest from the board</b><div class="hm-m" id="hm-board-meta"><span style="color:#ff6bb5">Open Board →</span></div></div></a>
+        <a class="hm-t hm-w hm-board" id="hm-board" href="/board/" data-go="board"><div class="hm-l"><span class="hm-k">Board</span><b id="hm-board-t">Latest from the board</b><div class="hm-m" id="hm-board-meta"><span style="color:var(--accent)">Open Board →</span></div></div></a>
       </div>
     </section>
 
@@ -872,9 +888,9 @@ no one × nothing × nuh uh</div>
         </div>
         <div id="art-body" contenteditable="true" style="min-height:280px;border:1px solid #2f3336;border-radius:12px;padding:14px;outline:none;font-size:17px;line-height:1.5" data-placeholder="Start writing…"></div>
         <div class="art-actions">
-          <button onclick="publishArticle()" style="background:#ff6bb5;color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer">Publish</button>
+          <button onclick="publishArticle()" style="background:var(--accent);color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer">Publish</button>
           <button id="art-save-draft" class="owner-only owner-strict" onclick="saveArticleDraft()" style="background:transparent;color:#e7e9ea;border:1px solid #536471;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">Save draft</button>
-          <button id="art-sched-btn" class="owner-only owner-strict" onclick="toggleArtSchedule()" style="background:transparent;color:#ff6bb5;border:1px solid #ff6bb5;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">🕓 Schedule</button>
+          <button id="art-sched-btn" class="owner-only owner-strict" onclick="toggleArtSchedule()" style="background:transparent;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">🕓 Schedule</button>
           <button onclick="cancelArticle()" style="background:transparent;color:#e7e9ea;border:1px solid #2f3336;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer">Cancel</button>
           <button id="art-del-draft" class="owner-only owner-strict off" onclick="deleteDraft(artDraftId, true)" style="margin-left:auto;background:transparent;color:#f4212e;border:1px solid #2f3336;border-radius:999px;padding:10px 14px;font-weight:700;cursor:pointer">Delete draft</button>
           <span id="art-draft-msg" class="art-draft-msg" aria-live="polite"></span>
@@ -882,12 +898,12 @@ no one × nothing × nuh uh</div>
             <label for="art-sched-at">Publish at</label>
             <input type="datetime-local" id="art-sched-at" style="background:#000;color:#e7e9ea;border:1px solid #536471;border-radius:8px;padding:6px 8px;color-scheme:dark;font-size:15px">
             <span>Central Time</span>
-            <button type="button" onclick="scheduleArticle()" style="background:#ff6bb5;color:#111;border:0;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer">Schedule</button>
+            <button type="button" onclick="scheduleArticle()" style="background:var(--accent);color:#111;border:0;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer">Schedule</button>
           </div>
         </div>
       </div>
       <div style="padding:16px">
-        <button id="new-article" class="owner-only owner-strict" onclick="openEditor()" style="background:#ff6bb5;color:#111;border:0;border-radius:999px;padding:12px 20px;font-weight:800;cursor:pointer">Write an article</button>
+        <button id="new-article" class="owner-only owner-strict" onclick="openEditor()" style="background:var(--accent);color:#111;border:0;border-radius:999px;padding:12px 20px;font-weight:800;cursor:pointer">Write an article</button>
       </div>
       <p class="note"></p>
     </section>
@@ -1015,7 +1031,7 @@ no one × nothing × nuh uh</div>
           <a href="https://www.youtube.com/channel/UCnR2e3I-lMxD9zdIDbgIReA" target="_blank">Youtube</a>
         
           <a href="https://buy.stripe.com/5kQfZj3X49JC7SG5D64ow06" target="_blank" style="background:#635bff;color:#fff;padding:6px 12px;border-radius:999px;font-weight:800;text-decoration:none;margin-left:8px">Buy $2</a></div>
-        <a href="https://x.com/johnnyskyride/status/2107315912345100535" target="_blank" style="color:#ff6bb5;font-weight:700;display:inline-block;margin-top:8px">Also on X →</a>
+        <a href="https://x.com/johnnyskyride/status/2107315912345100535" target="_blank" style="color:var(--accent);font-weight:700;display:inline-block;margin-top:8px">Also on X →</a>
       </div>
         <div class="song" id="song-waste-bin">
         <div style="color:#71767b;font-size:13px">New band single</div>
@@ -1090,7 +1106,7 @@ no one × nothing × nuh uh</div>
           <div class="sf-head"><b class="sf-title">Sessions</b><button type="button" class="st-share" onclick="shareProduct('sessions')" aria-label="Share Sessions" title="Share">↗</button></div>
           <p style="color:#71767b;margin:6px 0">Shoot-The-Shit $33 · Involved $111 · Deep $222</p>
           <p class="sf-more" style="color:#a8adb2;margin:8px 0 12px;line-height:1.45">1:1 chats, talks &amp; spiritual consultations. Private sessions: you bring the question, we sit with it. Pick a tier and send a request; Johnny replies by email to set a time and send the payment link.</p>
-          <button onclick="show('sessions')" style="background:#ff6bb5;color:#111;border:0;padding:8px 14px;border-radius:999px;font-weight:800;cursor:pointer">Book a session</button>
+          <button onclick="show('sessions')" style="background:var(--accent);color:#111;border:0;padding:8px 14px;border-radius:999px;font-weight:800;cursor:pointer">Book a session</button>
         </div>
 
         <div class="sf-thanks" id="sf-thanks" hidden>
@@ -1260,7 +1276,7 @@ no one × nothing × nuh uh</div>
     <div class="card">
       <h3>Sessions</h3>
       <div style="color:#71767b;font-size:14px;margin-bottom:10px">1:1 spiritual work. $33 / $111 / $222.</div>
-      <button class="nav-btn" data-page="sessions" style="padding:8px 14px;background:#ff6bb5;color:#111;font-weight:800;font-size:15px">Book</button>
+      <button class="nav-btn" data-page="sessions" style="padding:8px 14px;background:var(--accent);color:#111;font-weight:800;font-size:15px">Book</button>
     </div>
   </aside>
 </div>
@@ -1871,7 +1887,7 @@ function editScheduled(id, timeOnly){
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#71767b;font-size:14px">
       <input type="datetime-local" id="se-at-${id}" value="${isoToCentralInput(p.publish_at)}"> <span>Central Time</span>
     </div>
-    <div style="display:flex;gap:6px"><button onclick="saveScheduled('${id}', ${!!timeOnly})" style="background:#ff6bb5;color:#111;border-color:#ff6bb5">Save</button><button onclick="renderScheduled()">Cancel</button></div>
+    <div style="display:flex;gap:6px"><button onclick="saveScheduled('${id}', ${!!timeOnly})" style="background:var(--accent);color:#111;border-color:var(--accent)">Save</button><button onclick="renderScheduled()">Cancel</button></div>
   </div>`;
 }
 async function saveScheduled(id, timeOnly){
@@ -2330,7 +2346,7 @@ function readArticle(id){
   document.getElementById("article-drafts").classList.remove("has-drafts");
   document.getElementById("article-list").innerHTML = `
     <div class="art-read">
-      <button onclick="renderArticles()" style="background:none;border:0;color:#ff6bb5;cursor:pointer;font-weight:700">← Articles</button>
+      <button onclick="renderArticles()" style="background:none;border:0;color:var(--accent);cursor:pointer;font-weight:700">← Articles</button>
       <button class="owner-only owner-strict" onclick="deleteArticle('${a.id}')" style="float:right;background:none;border:1px solid #2f3336;color:#71767b;border-radius:999px;padding:4px 12px;cursor:pointer">Delete</button>
       ${a.cover ? '<img class="art-cover" loading="lazy" decoding="async" src="'+a.cover+'" alt="">' : ''}
       <h1>${escapeHtml(a.title)}</h1>
@@ -3939,7 +3955,7 @@ async function renderHomeBoard(){
     if (!p) return;
     const t = document.getElementById("hm-board-t"), m = document.getElementById("hm-board-meta");
     t.textContent = (p.t || "").trim() || "New post";
-    m.innerHTML = `<span class="hm-heart">♥</span> ${Number(p.likes) || 0} · <span></span> · <span style="color:#ff6bb5">Open Board →</span>`;
+    m.innerHTML = `<span class="hm-heart">♥</span> ${Number(p.likes) || 0} · <span></span> · <span style="color:var(--accent)">Open Board →</span>`;
     m.children[1].textContent = p.d || "";
     document.getElementById("hm-board").href = "/#post-" + encodeURIComponent(p.id);
     document.getElementById("hm-board")._go = () => { location.hash = "post-" + p.id; };

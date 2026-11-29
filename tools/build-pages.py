@@ -365,7 +365,7 @@ NOT_FOUND = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Johnny Skyride</title><meta name="robots" content="noindex">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-<style>html,body{margin:0;background:#000;color:#e7e9ea;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}a{color:#ff6bb5}p{padding:40px 16px;text-align:center}</style>
+<link rel="stylesheet" href="/assets/theme-keycaps.css"><style>html,body{margin:0;background:var(--bg, #000);color:var(--text, #e7e9ea);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}a{color:var(--accent, #ff6bb5)}p{padding:40px 16px;text-align:center}</style>
 <script>
 (function(){
   var paths = %s;
