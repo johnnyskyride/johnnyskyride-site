@@ -324,7 +324,8 @@ def release_cards(src, live, man):
 
 def home_tiles(src, songs_static, live, man):
     """Write the Featured and Music Home tiles into the HTML at build time (same pick as renderHome() in
-    index.html), so the first paint already shows the right item and image with no JS swap."""
+    index.html), so the first paint already shows the right item and image with no JS swap.
+    Music tile = most recent visible Music item that is not the Featured one."""
     cands = []
     day = lambda d: d + "T12:00:00-06:00"
     def ts(d):
@@ -352,7 +353,7 @@ def home_tiles(src, songs_static, live, man):
     cands = [c for c in cands if ts(c["date"]) is not None and ts(c["date"]) <= now]
     cands.sort(key=lambda c: -ts(c["date"]))   # stable, like Array.sort in the page
     feat = next((c for c in cands if c.get("featured")), cands[0] if cands else None)
-    music = next((c for c in cands if c["kind"] == "Music"), None)
+    music = next((c for c in cands if c["kind"] == "Music" and (not feat or c.get("href") != feat.get("href"))), None)
     def tile(tid, c, label, kind, cls):
         if not c or c["kind"] == "Collection" or not c.get("t"): return None
         data = f' data-song="{esc(c["song"])}" data-sub="{c["s"]}"' if c.get("song") else f' data-product="{esc(c["product"])}"' if c.get("product") else ""

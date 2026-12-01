@@ -774,7 +774,7 @@
   </nav>
 
   <main class="main">
-    <!-- HOME (tile grid; featured tile = newest release, see renderHome) -->
+    <!-- HOME (tile grid; Featured tile = pinned or newest release, Music tile = previous release; see renderHome) -->
     <section class="page" id="home">
       <aside class="exist-banner" id="exist-banner" aria-labelledby="exist-title">
         <button class="exist-close" id="exist-close" type="button" aria-label="Minimize Pay Me To Exist">×</button>
@@ -798,7 +798,7 @@
       <div class="hm-hd"><h1>Johnny Skyride</h1><div class="hm-sub">Johnny &amp; The Bots · instruments · imagery</div></div>
       <div class="hm-grid" id="hm-grid">
         <a class="hm-t hm-big" id="hm-feat" href="/music/cupids-clips/" data-song="cupids-clips" data-sub="solo" data-built="1" style="background-image:url('/assets/s/rel-cupids-clips-06b818b4-1080.webp')"><div class="hm-l"><span class="hm-k">Featured · Music</span><b>Cupid&#x27;s Clips (The Archer)</b><span class="hm-m">solo - single</span></div></a>
-        <a class="hm-t" id="hm-music" href="/music/cupids-clips/" data-song="cupids-clips" data-sub="solo" data-built="1" style="background-image:url('/assets/s/rel-cupids-clips-06b818b4-540.webp')"><div class="hm-l"><span class="hm-k">Music</span><b>Cupid&#x27;s Clips (The Archer)</b><span class="hm-m">solo - single</span></div></a>
+        <a class="hm-t" id="hm-music" href="/music/white-devil-days/" data-song="white-devil-days" data-sub="solo" data-built="1" style="background-image:url('/assets/s/rel-white-devil-days-bf5ad8ef-540.webp')"><div class="hm-l"><span class="hm-k">Music</span><b>White Devil Days</b><span class="hm-m">solo - single</span></div></a>
         <a class="hm-t" id="hm-app" href="/store/skyforge-mobile/" data-product="skyforge-mobile" data-bg="/assets/skyforge-mobile-demo-poster.jpg" style="background-image:url('/assets/skyforge-mobile-demo-poster.jpg')"><div class="hm-l"><span class="hm-k">App</span><b>SkyForge Mobile</b><span class="hm-m" id="hm-app-price"></span></div></a>
         <a class="hm-t hm-w" href="/imagery/" data-go="imagery" data-bg="/assets/gallery-beach.jpg" style="background-image:url('/assets/gallery-beach.jpg')"><div class="hm-l"><span class="hm-k">Imagery</span><b>Gallery</b></div></a>
         <a class="hm-t" href="/collections/" data-go="collections" data-bg="/assets/og-collections.jpg" style="background-image:url('/assets/og-collections.jpg')"><div class="hm-l"><span class="hm-k">Collections</span><b>Mallow NFTs</b></div></a>
@@ -3954,6 +3954,7 @@ if (document.getElementById("collections")?.classList.contains("on")) renderColl
 // ---- Home tile grid. Featured = newest LIVE item by date across music (static data-released + public.releases),
 // Collections (COLLECTIONS.<kind>.releasedAt) and Store (#jsr-products releasedAt). Future dates never show.
 // A release with data.featured === true stays in the Featured tile even if a newer item exists.
+// The Music tile shows the most recent visible Music item that is not the Featured one.
 let HOME_RELEASES = [];
 function homeCandidates(){
   const now = Date.now(), out = [];
@@ -3985,7 +3986,7 @@ async function renderHome(){
   const wait = el => el && el.dataset.built && !RELEASES_READY && !!sb;
   const fe = document.getElementById("hm-feat"), me = document.getElementById("hm-music");
   if (feat && !wait(fe)) setTile(fe, feat, "Featured · " + feat.kind, "big");
-  const music = all.find(x => x.kind === "Music");
+  const music = all.find(x => x.kind === "Music" && (!feat || x.href !== feat.href));
   if (music && !wait(me)) setTile(me, music, "Music", "small");
   const pr = document.getElementById("sm-price"), ap = document.getElementById("hm-app-price");
   if (pr && ap) ap.textContent = pr.textContent.replace(/\s+/g, " ").trim().split(" ")[0];

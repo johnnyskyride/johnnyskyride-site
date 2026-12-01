@@ -92,6 +92,7 @@ Store rows (`store_products`, column `item`): eleven $2 singles, `skyforge`, `sk
 - Each song card on the Music page has a ↗ Share button (share sheet on phones, copy link on desktop).
 - The thank-you page (`thanks.html?track=<slug>`) looks the song up by slug, so new singles show their title and cover there automatically; set the Payment Link's after-payment redirect to `https://johnnyskyride.com/thanks.html?track=<slug>`.
 - To sell it: make a $2 Payment Link in Stripe, upload the audio to the private bucket (check an existing single's `file_path` for the folder), and add a `store_products` row copying an existing single (kind, title, artist, payment_link, file_path, download_name, release_slug).
+- **Board post:** when the single goes live, post an #outnow announcement on the Board. Going forward, do not include a black heart (🖤) in release Board posts. Leave existing Board posts unchanged.
 
 ### Recipe 3e: turn off a payment link
 Stripe → Payment Links → open the link → **Deactivate**. Anyone clicking it sees "no longer available." Nothing on the site breaks, but remove the button.
@@ -189,6 +190,7 @@ The page **switches prices by itself** at 6:00 AM Central on 11/4: the itch.io s
 - Members sign in through Supabase Auth; profiles are in `members` (emails are hidden on the site).
 - Posts, likes and comments live in `posts`, `post_likes`, `comments`, `comment_likes`; articles in `articles` / `article_comments`; images in `gallery`.
 - To remove something: Supabase → Table Editor → table → find the row → delete. (Back up first by exporting the table as CSV.)
+- Release Board posts (#outnow announcements): going forward, do not include a black heart (🖤). Leave existing Board posts unchanged.
 - Owner rule: johnnyskyride@outlook.com is the owner and must be the **only** owner. Never give anyone else owner/admin rights on the site; give helpers access through each service's team invite instead.
 
 ---
@@ -242,11 +244,11 @@ The Home page (johnnyskyride.com/) is a tile grid. The old feed (posts, replies,
 
 Anything dated in the future is skipped until that date, so timed releases take over the tile on their own. Items without a date are never featured.
 
-**Pinning the Featured tile:** to keep a music release in the Featured box when a newer item goes up, set `"featured": true` in that row's `data` JSON (Table Editor → `releases` → the row). The Music tile still shows the newest dated song. Only one pin is needed; if more than one row is pinned, the newest pinned item wins. To release the pin, remove `featured` from `data`. Cupid's Clips (The Archer) is pinned this way so later singles can go live without taking over the home Featured tile.
+**Pinning the Featured tile:** to keep a music release in the Featured box when a newer item goes up, set `"featured": true` in that row's `data` JSON (Table Editor → `releases` → the row). The Music tile shows the most recent visible music release that is not the Featured item, so it stays on the previous release when the pin is the newest song (and still shows the newest unpinned song if the pin is an older one). Only one pin is needed; if more than one row is pinned, the newest pinned item wins. To release the pin, remove `featured` from `data`. Cupid's Clips (The Archer) is pinned this way so later singles can go live without taking over the home Featured tile.
 
 **Adding a new item:** give it a date. For a timed single, the `release_at` you already set is enough. For a store item, add `"releasedAt": "YYYY-MM-DD"` (plus `label`, `featureImage`, `featureSub`) to its `jsr-products` entry. For a new collection, add `releasedAt` to it. For a hand-added song, add `data-released="YYYY-MM-DD"` to its `<div class="song">`. Then run `python3 tools/build-pages.py` and commit.
 
-The Music tile shows the newest dated song. The Board tile shows the newest post.
+The Music tile shows the most recent visible music release that is not the Featured item (the previous release when the Featured pin is the newest song). The Board tile shows the newest post.
 
 ## Forum
 
