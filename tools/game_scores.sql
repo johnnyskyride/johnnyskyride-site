@@ -1,0 +1,69 @@
+-- Bunny Skyride leaderboard. Public can read the top 10 only; writes only via submit_game_score().
+create table public.game_scores (
+  id bigint generated always as identity primary key,
+  name text not null check (char_length(name) between 1 and 16),
+  score integer not null check (score between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index game_scores_rank_idx on public.game_scores (score desc, created_at asc, id asc);
+create index game_scores_name_time_idx on public.game_scores (lower(name), created_at desc);
+
+alter table public.game_scores enable row level security;
+
+-- Ids of the current top 10 (SECURITY DEFINER so the policy does not recurse into itself).
+create function public.game_scores_top_ids()
+returns setof bigint
+language sql stable security definer set search_path = ''
+as $$
+  select id from public.game_scores order by score desc, created_at asc, id asc limit 10
+$$;
+revoke all on function public.game_scores_top_ids() from public;
+grant execute on function public.game_scores_top_ids() to anon, authenticated;
+
+create policy "public reads top 10" on public.game_scores
+  for select to anon, authenticated
+  using (id in (select public.game_scores_top_ids()));
+
+revoke all on public.game_scores from anon, authenticated;
+grant select on public.game_scores to anon, authenticated;
+
+create function public.submit_game_score(p_name text, p_score integer)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  nm text;
+  norm text;
+  bad text;
+  rid bigint;
+begin
+  -- strip control, zero-width and bidi characters; collapse whitespace; trim
+  nm := regexp_replace(coalesce(p_name, ''), '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g');
+  nm := btrim(regexp_replace(nm, '\s+', ' ', 'g'));
+  if char_length(nm) < 1 or char_length(nm) > 16 then
+    raise exception 'invalid_name' using errcode = 'P0001';
+  end if;
+  if p_score is null or p_score < 1 or p_score > 500 then
+    raise exception 'invalid_score' using errcode = 'P0001';
+  end if;
+
+  -- basic profanity filter: lowercase, undo common look-alikes, keep letters only
+  norm := regexp_replace(translate(lower(nm), '013457@$!', 'oieastasi'), '[^a-z]', '', 'g');
+  foreach bad in array array['fuck','shit','cunt','nigger','nigga','faggot','bitch','whore','slut','rapist','nazi','retard'] loop
+    if position(bad in norm) > 0 then
+      raise exception 'name_not_allowed' using errcode = 'P0001';
+    end if;
+  end loop;
+
+  -- rate limits: 3 per name per minute, 30 in total per minute
+  perform pg_advisory_xact_lock(hashtext('game_scores_submit'));
+  if (select count(*) from public.game_scores where lower(name) = lower(nm) and created_at > now() - interval '1 minute') >= 3
+     or (select count(*) from public.game_scores where created_at > now() - interval '1 minute') >= 30 then
+    raise exception 'rate_limited' using errcode = 'P0001';
+  end if;
+
+  insert into public.game_scores (name, score) values (nm, p_score) returning id into rid;
+  return jsonb_build_object('id', rid, 'name', nm, 'score', p_score);
+end $$;
+revoke all on function public.submit_game_score(text, integer) from public;
+grant execute on function public.submit_game_score(text, integer) to anon, authenticated;

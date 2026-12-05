@@ -1,18 +1,36 @@
 /* Bunny Skyride: a tiny Flappy-style game that opens from the name tile (and the Home heading on phones).
    Fly a drawn white sunglasses rabbit through gaps in the waveform bars. Tap / click / Space / Up to flap, Esc or x to close.
    Vanilla JS + canvas, no libraries, loaded on first use (see "Name tile game" in index.html).
-   Only the best score is kept, in this browser's localStorage ("jsr-name-game-best"). Nothing is sent anywhere. */
+   Every 10 points is a new level (faster, narrower gaps, tighter spacing; see levelAt/ramp below).
+   Your best score stays in this browser's localStorage ("jsr-name-game-best"). The public Top 10 lives in Supabase
+   (table game_scores, written only through the submit_game_score RPC); if it can't be reached the board just stays hidden. */
 (function () {
   "use strict";
   if (window.JSRNameGame) return;
 
   var W = 360, H = 540;                 // logical canvas size; CSS scales it to fit
   var GRAVITY = 1250, FLAP = -390, SPEED = 170, GAP = 168, BAR_W = 44, SPACING = 215, R = 16, BX = 96;
-  var BEST_KEY = "jsr-name-game-best";
+  var BEST_KEY = "jsr-name-game-best", NAME_KEY = "jsr-name-game-name";
+  var LEVEL_EVERY = 10;                 // points per level
 
   var overlay, canvas, ctx, lastFocus, raf = 0, last = 0, open = false, bufDpr = 0;
   var mode = "ready", score = 0, best = 0, y = H / 2, vy = 0, bars = [], nextX = 0, t = 0, shake = 0;
   var ear = 0, earV = 0;                // spring for the ear-flap animation (does not affect the hitbox)
+  var spd = SPEED, flash = 0, flashLv = 1, barN = 0;   // current scroll speed, "Level N" flash timer, bars made this run
+  var board = null, boardReq = 0, runId = 0, pending = false, submitted = false, lastId = null;
+  var form, nameIn, saveBtn, skipBtn, errEl;
+
+  // ---- difficulty ramp: level 1 is the original game; each level after it is a bit harder, with caps (reached at level 8)
+  function levelAt(s) { return Math.floor(s / LEVEL_EVERY) + 1; }
+  function ramp(lv) {
+    var k = lv - 1;
+    return {
+      speed: SPEED * Math.min(1.6, Math.pow(1.08, k)),   // about +8% per level, at most x1.6
+      gap: Math.max(128, GAP - 8 * k),                   // 8px narrower per level, never under 128
+      spacing: Math.max(190, SPACING - 5 * k),           // bars 5px closer per level, never under 190
+      jump: Math.max(100, 150 - 8 * k)                   // how far a gap may move up or down from the last one
+    };
+  }
 
   function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; } }
   function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) {} }
@@ -37,7 +55,17 @@
       "#ng-bar span{color:#a8aeb5;font-weight:400;margin-left:8px;letter-spacing:.04em;text-transform:none}" +
       "#ng-x{background:#3a3f46;border:1px solid #4a5058;color:#eef0f2;width:34px;height:34px;border-radius:8px;font-size:20px;line-height:1;cursor:pointer}" +
       "#ng-x:hover{background:#4a5058}#ng-x:focus-visible{outline:2px solid #4ea3ff;outline-offset:2px}" +
-      "#ng-canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}";
+      "#ng-stage{position:relative}" +
+      "#ng-canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}" +
+      "#ng-form{display:none;position:absolute;left:8.3%;right:8.3%;top:34.2%;flex-wrap:wrap;gap:6px;align-items:center}" +
+      "#ng-form.on{display:flex}" +
+      "#ng-name{flex:1 1 120px;min-width:0;height:36px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:1px solid #5a626b;background:#15181b;color:#eef0f2;font:16px ui-monospace,Menlo,Consolas,monospace}" +
+      "#ng-name:focus{outline:2px solid #4ea3ff;outline-offset:1px}" +
+      "#ng-form button{height:36px;padding:0 12px;border-radius:8px;border:1px solid #4a5058;background:#3a3f46;color:#eef0f2;font:700 13px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}" +
+      "#ng-form button#ng-save{background:#2f78c4;border-color:#4ea3ff}" +
+      "#ng-form button:disabled{opacity:.55;cursor:default}" +
+      "#ng-form button:focus-visible{outline:2px solid #4ea3ff;outline-offset:2px}" +
+      "#ng-err{flex:1 1 100%;min-height:15px;color:#ffb4a8;font:12px ui-monospace,Menlo,Consolas,monospace}";
     document.head.appendChild(css);
 
     overlay = document.createElement("div");
@@ -45,7 +73,9 @@
     overlay.innerHTML =
       '<div id="ng-panel" role="dialog" aria-modal="true" aria-label="Bunny Skyride, a small game" tabindex="-1">' +
       '<div id="ng-bar"><div>Bunny Skyride<span>Space / tap to flap</span></div><button id="ng-x" type="button" aria-label="Close game">\u00d7</button></div>' +
-      '<canvas id="ng-canvas" aria-label="Game: fly the white rabbit through the gaps in the bars"></canvas></div>';
+      '<div id="ng-stage"><canvas id="ng-canvas" aria-label="Game: fly the white rabbit through the gaps in the bars"></canvas>' +
+      '<form id="ng-form" autocomplete="off"><input id="ng-name" type="text" maxlength="16" placeholder="Your name" autocapitalize="words" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your name for the Top 10">' +
+      '<button id="ng-save" type="submit">Submit</button><button id="ng-skip" type="button">Skip</button><div id="ng-err" role="status" aria-live="polite"></div></form></div></div>';
     document.body.appendChild(overlay);
 
     canvas = overlay.querySelector("#ng-canvas");
@@ -53,31 +83,88 @@
 
     overlay.querySelector("#ng-x").addEventListener("click", close);
     canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); flap(); });
+    // the name form is a sibling of the canvas, so taps on it never reach the canvas handler (never count as flaps)
+    form = overlay.querySelector("#ng-form"); nameIn = overlay.querySelector("#ng-name");
+    saveBtn = overlay.querySelector("#ng-save"); skipBtn = overlay.querySelector("#ng-skip"); errEl = overlay.querySelector("#ng-err");
+    form.addEventListener("submit", function (e) { e.preventDefault(); submitScore(); });
+    skipBtn.addEventListener("click", function () { submitted = true; hideForm(); });
+  }
+
+  // ---- leaderboard (Supabase table game_scores; reads are limited to the top 10 by RLS, writes only via the RPC)
+  function hasSb() { try { return typeof sb !== "undefined" && sb && typeof sb.from === "function"; } catch (e) { return false; } }
+  function fetchBoard() {
+    var req = ++boardReq;
+    if (!hasSb()) { board = null; return Promise.resolve(); }
+    return Promise.resolve().then(function () {
+      return sb.from("game_scores").select("id,name,score").order("score", { ascending: false }).order("created_at", { ascending: true }).order("id", { ascending: true }).limit(10);
+    }).then(function (r) {
+      if (req !== boardReq) return;
+      board = (r && !r.error && Array.isArray(r.data)) ? r.data : null;
+    }, function () { if (req === boardReq) board = null; });
+  }
+  function qualifies(s) { return s > 0 && board !== null && (board.length < 10 || s > board[board.length - 1].score); }
+  function memberName() {
+    try { var u = typeof currentUser === "function" ? currentUser() : null; if (u && u.name) return String(u.name); } catch (e) {}
+    return "";
+  }
+  function showForm() {
+    if (!form) return;
+    var saved = ""; try { saved = localStorage.getItem(NAME_KEY) || ""; } catch (e) {}
+    nameIn.value = (memberName() || saved).slice(0, 16);
+    errEl.textContent = ""; saveBtn.disabled = false; skipBtn.disabled = false;
+    form.classList.add("on");
+  }
+  function hideForm() { pending = false; if (form) form.classList.remove("on"); }
+  function submitScore() {
+    var nm = nameIn.value.replace(/\s+/g, " ").trim();
+    if (!nm) { errEl.textContent = "Type a name first."; return; }
+    if (!hasSb() || submitted) return;
+    saveBtn.disabled = true; skipBtn.disabled = true; errEl.textContent = "Saving...";
+    var sc = score, id = runId;
+    Promise.resolve().then(function () { return sb.rpc("submit_game_score", { p_name: nm, p_score: sc }); }).then(function (r) {
+      if (id !== runId) return;
+      if (r && r.error) throw r.error;
+      var row = r && r.data; submitted = true;
+      try { localStorage.setItem(NAME_KEY, nm.slice(0, 16)); } catch (e) {}
+      lastId = row && row.id != null ? row.id : null;
+      hideForm();
+      return fetchBoard();
+    }).catch(function (e) {
+      if (id !== runId) return;
+      var m = String((e && e.message) || "");
+      errEl.textContent = /name_not_allowed/.test(m) ? "Please pick a different name." : /rate_limited/.test(m) ? "Too many tries. Wait a minute." : /invalid_name/.test(m) ? "Name must be 1 to 16 characters." : "Couldn't save the score. Skip or try again.";
+      saveBtn.disabled = false; skipBtn.disabled = false;
+    });
   }
 
   function reset() {
     mode = "ready"; score = 0; y = H / 2; vy = 0; bars = []; nextX = W + 60; t = 0; shake = 0;
-    ear = 0; earV = 0;
+    ear = 0; earV = 0; spd = SPEED; flash = 0; barN = 0; runId++; submitted = false; lastId = null; hideForm();
   }
 
   function flap() {
     if (!open) return;
-    if (mode === "over") { if (t > 0.35) { reset(); mode = "play"; vy = FLAP; earV -= 20; } return; }
-    if (mode === "ready") mode = "play";
+    if (mode === "over") { if (t > 0.35 && !pending) { reset(); mode = "play"; vy = FLAP; earV -= 20; startFlash(); } return; }
+    if (mode === "ready") { mode = "play"; startFlash(); }
     vy = FLAP;
     earV -= 20;                       // kick the ears back; the spring in step() brings them up again
   }
 
+  function startFlash() { flash = 1.5; flashLv = levelAt(score); }
+
   function addBar() {
+    var rp = ramp(Math.floor(barN / LEVEL_EVERY) + 1);   // bar number n is met at level floor(n/10)+1
     var prev = bars.length ? bars[bars.length - 1].c : H / 2;
     var lo = 110, hi = H - 110;
-    var c = Math.max(lo, Math.min(hi, prev + (Math.random() * 2 - 1) * 150));
-    bars.push({ x: nextX, c: c, passed: false });
-    nextX += SPACING;
+    var c = Math.max(lo, Math.min(hi, prev + (Math.random() * 2 - 1) * rp.jump));
+    bars.push({ x: nextX, c: c, gap: rp.gap, passed: false });
+    barN++;
+    nextX += rp.spacing;
   }
 
   function step(dt) {
     t += dt;
+    if (flash > 0) flash = Math.max(0, flash - dt);
     earV += -ear * 90 * dt - earV * 10 * dt;
     ear += earV * dt;
     if (ear > 0.35) { ear = 0.35; earV *= -0.25; }
@@ -85,14 +172,19 @@
     if (mode === "ready") { y = H / 2 + Math.sin(t * 3.2) * 8; return; }
     if (mode === "over") { if (shake > 0) shake = Math.max(0, shake - dt * 3); vy += GRAVITY * dt; y = Math.min(H + 40, y + vy * dt); return; }
     vy += GRAVITY * dt; y += vy * dt;
-    for (var i = 0; i < bars.length; i++) bars[i].x -= SPEED * dt;
-    nextX -= SPEED * dt;
+    var target = ramp(levelAt(score)).speed;
+    spd += (target - spd) * Math.min(1, dt * 3);          // ease into the new speed instead of jumping
+    for (var i = 0; i < bars.length; i++) bars[i].x -= spd * dt;
+    nextX -= spd * dt;
     while (nextX < W + 60) addBar();
     while (bars.length && bars[0].x < -BAR_W - 10) bars.shift();
     for (i = 0; i < bars.length; i++) {
       var b = bars[i];
-      if (!b.passed && b.x + BAR_W < BX - R) { b.passed = true; score++; if (score > best) { best = score; saveBest(best); } }
-      if (BX + R * 0.8 > b.x && BX - R * 0.8 < b.x + BAR_W && (y - R * 0.8 < b.c - GAP / 2 || y + R * 0.8 > b.c + GAP / 2)) return die();
+      if (!b.passed && b.x + BAR_W < BX - R) {
+        b.passed = true; score++; if (score > best) { best = score; saveBest(best); }
+        if (score % LEVEL_EVERY === 0) { flash = 1.5; flashLv = levelAt(score); }
+      }
+      if (BX + R * 0.8 > b.x && BX - R * 0.8 < b.x + BAR_W && (y - R * 0.8 < b.c - b.gap / 2 || y + R * 0.8 > b.c + b.gap / 2)) return die();
     }
     if (y - R < 0 || y + R > H) die();
   }
@@ -100,6 +192,11 @@
   function die() {
     mode = "over"; t = 0; shake = 1; vy = -160;
     if (score > best) { best = score; saveBest(best); }
+    var id = runId, s = score; submitted = false; pending = false;
+    fetchBoard().then(function () {
+      if (id !== runId || !open || mode !== "over" || submitted) return;
+      if (qualifies(s)) { pending = true; showForm(); }
+    });
   }
 
   function bar(x, top, h) {          // one waveform bar: blue column with a bright cap and thin segment lines
@@ -297,11 +394,11 @@
     ctx.stroke();
     for (var i = 0; i < bars.length; i++) {
       var b = bars[i];
-      bar(b.x, 0, b.c - GAP / 2);
-      bar(b.x, b.c + GAP / 2, H - (b.c + GAP / 2));
+      bar(b.x, 0, b.c - b.gap / 2);
+      bar(b.x, b.c + b.gap / 2, H - (b.c + b.gap / 2));
       ctx.fillStyle = "#8ec8ff";
-      ctx.fillRect(b.x - 3, b.c - GAP / 2 - 6, BAR_W + 6, 6);
-      ctx.fillRect(b.x - 3, b.c + GAP / 2, BAR_W + 6, 6);
+      ctx.fillRect(b.x - 3, b.c - b.gap / 2 - 6, BAR_W + 6, 6);
+      ctx.fillRect(b.x - 3, b.c + b.gap / 2, BAR_W + 6, 6);
     }
     ctx.save();
     ctx.translate(BX, y);
@@ -316,17 +413,57 @@
     ctx.shadowBlur = 0;
     ctx.font = "700 13px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#a8aeb5";
     ctx.fillText("BEST " + best, W / 2, 84);
-    if (mode === "ready") msg("Tap or press Space", "to fly the bunny through the bars");
-    if (mode === "over") msg("Game over  \u00b7  " + score, (score >= best && score > 0 ? "New best! " : "") + "Tap to try again");
+    ctx.fillStyle = "#7fb8f5"; ctx.fillText("LEVEL " + (mode === "ready" ? 1 : levelAt(score)), W / 2, 101);
+    if (mode === "play" && flash > 0) levelFlash();
+    if (mode === "ready") { msg("Tap or press Space", "to fly the rabbit through the bars"); drawBoard(); }
+    if (mode === "over") {
+      msg("Game over  \u00b7  " + score, pending ? "Top 10 score! Add your name" : (score >= best && score > 0 ? "New best! " : "") + "Tap to try again");
+      drawBoard();
+    }
     ctx.restore();
   }
 
-  function msg(a, b) {
-    ctx.fillStyle = "rgba(20,22,26,.72)"; ctx.fillRect(30, H / 2 + 56, W - 60, 74);
+  function msg(a, b) {            // the message card sits near the top so the Top 10 fits underneath
+    ctx.fillStyle = "rgba(20,22,26,.72)"; ctx.fillRect(30, 114, W - 60, 62);
     ctx.textAlign = "center"; ctx.fillStyle = "#eef0f2"; ctx.font = "700 18px ui-monospace, Menlo, Consolas, monospace";
-    ctx.fillText(a, W / 2, H / 2 + 88);
+    ctx.fillText(a, W / 2, 140);
     ctx.fillStyle = "#a8aeb5"; ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
-    ctx.fillText(b, W / 2, H / 2 + 112);
+    ctx.fillText(b, W / 2, 162);
+  }
+
+  function levelFlash() {         // brief "Level N" banner when a level starts
+    var k = flash / 1.5, a = Math.min(1, k * 3, (1 - k) * 8 + 0.15), sc = 1 + (1 - Math.min(1, (1 - k) * 6)) * 0.35;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, a));
+    ctx.translate(W / 2, 170); ctx.scale(sc, sc);
+    ctx.textAlign = "center"; ctx.font = "700 34px ui-monospace, Menlo, Consolas, monospace";
+    ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 8;
+    ctx.fillStyle = "#8ec8ff"; ctx.fillText("Level " + flashLv, 0, 0);
+    ctx.restore();
+  }
+
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1) + "\u2026" : s; }
+  function drawBoard() {          // Top 10 card; hidden entirely if the board could not be fetched
+    if (board === null) return;
+    var x = 30, y0 = 296, w = W - 60, h = board.length ? 52 + board.length * 18.4 : 74;
+    ctx.fillStyle = "rgba(20,22,26,.92)"; ctx.fillRect(x, y0, w, h);
+    ctx.textAlign = "center"; ctx.fillStyle = "#8ec8ff"; ctx.font = "700 13px ui-monospace, Menlo, Consolas, monospace";
+    ctx.fillText("TOP 10", W / 2, y0 + 20);
+    if (!board.length) {
+      ctx.fillStyle = "#a8aeb5"; ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillText("No scores yet. Be the first!", W / 2, y0 + 48);
+      return;
+    }
+    ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+    for (var i = 0; i < board.length; i++) {
+      var r = board[i], ry = y0 + 44 + i * 18.4, mine = lastId !== null && r.id === lastId;
+      if (mine) { ctx.fillStyle = "rgba(78,163,255,.30)"; ctx.fillRect(x + 6, ry - 13, w - 12, 17); }
+      ctx.fillStyle = mine ? "#ffffff" : "#c3c8ce";
+      ctx.font = (mine ? "700 " : "") + "13px ui-monospace, Menlo, Consolas, monospace";
+      ctx.textAlign = "right"; ctx.fillText(String(i + 1), x + 32, ry);
+      ctx.textAlign = "left"; ctx.fillText(clip(r.name, 16), x + 42, ry);
+      ctx.textAlign = "right"; ctx.fillText(String(r.score), x + w - 14, ry);
+    }
   }
 
   function frame(ts) {
@@ -340,7 +477,10 @@
     if (!open) return;
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
     if (e.key === " " || e.key === "Spacebar" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
-      if (e.target && e.target.id === "ng-x") { if (e.key !== "ArrowUp") return; }
+      var tg = e.target, tn = tg && tg.tagName;
+      if (tn === "INPUT" || tn === "TEXTAREA") return;                     // typing a name is never a flap
+      if (tg && tg.id === "ng-x") { if (e.key !== "ArrowUp") return; }
+      else if (tn === "BUTTON") return;                                    // Space/Enter on Submit or Skip just press the button
       e.preventDefault(); if (!e.repeat) flap();
     }
   }
@@ -350,6 +490,7 @@
     if (!overlay) build();
     lastFocus = from || document.activeElement;
     best = loadBest(); reset(); open = true;
+    fetchBoard();                       // Top 10 for the ready screen; failure just leaves it hidden
     overlay.classList.add("on");
     document.documentElement.style.overflow = "hidden";
     document.addEventListener("keydown", onKey, true);
@@ -368,6 +509,6 @@
 
   window.JSRNameGame = {
     open: openGame, close: close,
-    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
+    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, level: levelAt(score), flash: flash, speed: spd, boardRows: board === null ? null : board.length, form: !!(form && form.classList.contains("on")), y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
   };
 })();
