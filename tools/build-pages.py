@@ -32,6 +32,10 @@ What it does:
   * Writes 404.html, which forwards unknown paths to the matching section or home, and share
     links (/p/, /c/, /ac/) that tools/build-shares.py hasn't built yet straight to the item.
     /exist/ also forwards to /#exist if its page has not been built yet.
+  * Writes robots.txt (allow everything, points at the sitemap) and sitemap.xml: /, every section page
+    except /members/ (sign-in area), every live /music/<slug>/ song page and every /store/<product>/
+    page. Share stubs (/p/, /c/, /ac/) and /exist/ are left out on purpose (noindex or forwarding stubs).
+    Because it lives here, a new release shows up in the sitemap the next time this script runs.
 All asset/script paths in index.html must be root-absolute (/assets/...), because the
 same HTML is served from sub-directories.
 """
@@ -523,6 +527,22 @@ NOT_FOUND = """<!DOCTYPE html>
 <body><p>Taking you to <a href="/">johnnyskyride.com</a>…</p></body></html>
 """
 
+SITEMAP_SKIP = {"members"}   # sign-in area: no public content to list
+
+def write_seo(pages, songs, products):
+    """robots.txt + sitemap.xml at the site root (GitHub Pages serves them as plain files)."""
+    urls = ["/"] + [p["path"] for k, p in pages.items() if k != "home" and k not in SITEMAP_SKIP]
+    urls += [f"/music/{x['slug']}/" for x in songs] + [f"/store/{slug}/" for slug in products]
+    seen = []
+    for u in urls:
+        if u not in seen: seen.append(u)
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    xml += [f"  <url><loc>{esc(ORIGIN + u)}</loc></url>" for u in seen]
+    xml.append("</urlset>")
+    open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8").write("\n".join(xml) + "\n")
+    open(os.path.join(ROOT, "robots.txt"), "w", encoding="utf-8").write(f"User-agent: *\nAllow: /\n\nSitemap: {ORIGIN}/sitemap.xml\n")
+    return ["robots.txt", "sitemap.xml"]
+
 def main():
     src = open(SRC, encoding="utf-8").read()
     m = re.search(r'<script type="application/json" id="jsr-pages">(.*?)</script>', src, re.S)
@@ -593,6 +613,7 @@ def main():
         open(os.path.join(ROOT, "music", x["slug"], "index.html"), "w", encoding="utf-8").write(doc)
         written.append(f"music/{x['slug']}/index.html")
     written.extend(write_exist_page())
+    written.extend(write_seo(pages, songs, json.loads(m2.group(1)) if m2 else {}))
     paths = json.dumps([p["path"] for k, p in pages.items() if k != "home"])
     open(os.path.join(ROOT, "404.html"), "w", encoding="utf-8").write(NOT_FOUND % paths)
     written.append("404.html")
