@@ -205,25 +205,13 @@
   .nav-btn:hover { background: var(--hover); }
   .nav-btn.active { font-weight: 700; }
   .nav-btn .ic { width: 26px; text-align: center; font-size: 22px; }
-  .post-btn {
-    margin-top: 12px;
-    background: var(--accent);
-    color: #111;
-    border: 0;
-    border-radius: 999px;
-    padding: 14px 28px;
-    font-size: 17px;
-    font-weight: 800;
-    cursor: pointer;
-    width: 90%;
-  }
-  .post-btn:hover { filter: brightness(1.05); }
   .me {
     margin-top: auto;
     display: flex; align-items: center; gap: 10px;
     padding: 12px;
     border-radius: 999px;
   }
+  .me { cursor: pointer; }
   .me:hover { background: var(--hover); }
   .me img { width: 40px; height: 40px; border-radius: 50%; }
   .me .n { font-weight: 700; font-size: 15px; }
@@ -611,8 +599,6 @@
     .right { display: none; }
     .nav-btn span:last-child { display: none; }
     .nav-btn { width: 50px; justify-content: center; padding: 12px; }
-    .post-btn { width: 50px; padding: 12px; font-size: 0; }
-    .post-btn::after { content: "+"; font-size: 22px; }
     .me div { display: none; }
   }
   @media (max-width: 700px) {
@@ -749,8 +735,7 @@
     <button class="nav-btn" data-page="sessions"><span class="ic">✦</span><span>Sessions</span></button>
     <button class="nav-btn active" data-page="members"><span class="ic">☺</span><span>Members</span></button>
     <button class="nav-btn" data-page="store"><span class="ic">▣</span><span>Store</span></button>
-    <button class="post-btn owner-only" onclick="show('board');document.getElementById('composer').focus()">Post</button>
-    <div class="me">
+    <div class="me" id="name-tile" role="button" tabindex="0" title="Play" aria-label="Play a little game">
       <img loading="lazy" decoding="async" src="/assets/avatar.jpg" srcset="/assets/s/avatar-160.webp 160w, /assets/avatar.jpg 400w" sizes="40px" data-sz="40px" width="40" height="40" alt="">
       <div>
         <div class="n">×ＭΛＮ×ｂΞｉｎｇ× <svg class="star" viewBox="0 0 24 24" width="16" height="16" aria-label="Verified"><path fill="#f5c518" d="M12 2l2.9 6.9 7.4.6-5.6 4.8 1.7 7.2L12 17.8 5.6 21.5l1.7-7.2L1.7 9.5l7.4-.6z"/></svg></div>
@@ -3311,6 +3296,30 @@ if (logo) {
   const img = logo.querySelector("img");
   if (img) img.addEventListener("click", onOwnerTap);
 }
+
+// Name tile game: Bunny Skyride (assets/name-game.js), fetched only on first use so page load isn't affected.
+// Opens from the name tile in the side menu; on phones (side menu hidden) from the Home heading.
+(function(){
+  let loading = null;
+  function load(){
+    if (window.JSRNameGame) return Promise.resolve();
+    if (!loading) loading = new Promise((ok, no) => { const s = document.createElement("script"); s.src = "/assets/name-game.js"; s.onload = ok; s.onerror = () => { loading = null; no(); }; document.head.appendChild(s); });
+    return loading;
+  }
+  function play(from){ load().then(() => window.JSRNameGame.open(from)).catch(() => {}); }
+  const tile = document.getElementById("name-tile");
+  if (tile) {
+    tile.addEventListener("click", () => play(tile));
+    tile.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(tile); } });
+    ["pointerenter", "focus", "touchstart"].forEach(ev => tile.addEventListener(ev, load, { once: true, passive: true }));
+  }
+  const h1 = document.querySelector("#home .hm-hd h1"), phone = window.matchMedia("(max-width: 700px)");
+  if (h1) {
+    const sync = () => { h1.style.cursor = phone.matches ? "pointer" : ""; h1.title = phone.matches ? "Play" : ""; };
+    sync(); if (phone.addEventListener) phone.addEventListener("change", sync);
+    h1.addEventListener("click", () => { if (phone.matches) play(h1); });
+  }
+})();
 
 function findMentions(text){
   const out = [];
