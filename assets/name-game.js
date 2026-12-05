@@ -1,5 +1,5 @@
 /* Bunny Skyride: a tiny Flappy-style game that opens from the name tile (and the Home heading on phones).
-   Fly the sunglasses bunny through gaps in the waveform bars. Tap / click / Space / Up to flap, Esc or x to close.
+   Fly a drawn white sunglasses rabbit through gaps in the waveform bars. Tap / click / Space / Up to flap, Esc or x to close.
    Vanilla JS + canvas, no libraries, loaded on first use (see "Name tile game" in index.html).
    Only the best score is kept, in this browser's localStorage ("jsr-name-game-best"). Nothing is sent anywhere. */
 (function () {
@@ -10,11 +10,22 @@
   var GRAVITY = 1250, FLAP = -390, SPEED = 170, GAP = 168, BAR_W = 44, SPACING = 215, R = 16, BX = 96;
   var BEST_KEY = "jsr-name-game-best";
 
-  var overlay, canvas, ctx, avatar, lastFocus, raf = 0, last = 0, open = false;
+  var overlay, canvas, ctx, lastFocus, raf = 0, last = 0, open = false, bufDpr = 0;
   var mode = "ready", score = 0, best = 0, y = H / 2, vy = 0, bars = [], nextX = 0, t = 0, shake = 0;
+  var ear = 0, earV = 0;                // spring for the ear-flap animation (does not affect the hitbox)
 
   function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; } }
   function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) {} }
+
+  function fitCanvas() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (dpr === bufDpr && canvas.width === Math.round(W * dpr)) return;
+    bufDpr = dpr;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
 
   function build() {
     var css = document.createElement("style");
@@ -34,32 +45,27 @@
     overlay.innerHTML =
       '<div id="ng-panel" role="dialog" aria-modal="true" aria-label="Bunny Skyride, a small game" tabindex="-1">' +
       '<div id="ng-bar"><div>Bunny Skyride<span>Space / tap to flap</span></div><button id="ng-x" type="button" aria-label="Close game">\u00d7</button></div>' +
-      '<canvas id="ng-canvas" aria-label="Game: fly the bunny through the gaps in the bars"></canvas></div>';
+      '<canvas id="ng-canvas" aria-label="Game: fly the white rabbit through the gaps in the bars"></canvas></div>';
     document.body.appendChild(overlay);
 
     canvas = overlay.querySelector("#ng-canvas");
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitCanvas();
 
     overlay.querySelector("#ng-x").addEventListener("click", close);
     canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); flap(); });
-    // the bunny: the same avatar the name tile shows
-    avatar = new Image();
-    var tileImg = document.querySelector(".side .me img");
-    avatar.src = (tileImg && (tileImg.currentSrc || tileImg.src)) || "/assets/avatar.jpg";
   }
 
   function reset() {
     mode = "ready"; score = 0; y = H / 2; vy = 0; bars = []; nextX = W + 60; t = 0; shake = 0;
+    ear = 0; earV = 0;
   }
 
   function flap() {
     if (!open) return;
-    if (mode === "over") { if (t > 0.35) { reset(); mode = "play"; vy = FLAP; } return; }
+    if (mode === "over") { if (t > 0.35) { reset(); mode = "play"; vy = FLAP; earV -= 20; } return; }
     if (mode === "ready") mode = "play";
     vy = FLAP;
+    earV -= 20;                       // kick the ears back; the spring in step() brings them up again
   }
 
   function addBar() {
@@ -72,6 +78,10 @@
 
   function step(dt) {
     t += dt;
+    earV += -ear * 90 * dt - earV * 10 * dt;
+    ear += earV * dt;
+    if (ear > 0.35) { ear = 0.35; earV *= -0.25; }
+    if (ear < -1.15) { ear = -1.15; earV *= -0.2; }
     if (mode === "ready") { y = H / 2 + Math.sin(t * 3.2) * 8; return; }
     if (mode === "over") { if (shake > 0) shake = Math.max(0, shake - dt * 3); vy += GRAVITY * dt; y = Math.min(H + 40, y + vy * dt); return; }
     vy += GRAVITY * dt; y += vy * dt;
@@ -101,7 +111,177 @@
     for (var yy = top + 10; yy < top + h; yy += 18) ctx.fillRect(x + 6, yy, BAR_W - 12, 2);
   }
 
+  function ell(x, y, rx, ry, rot) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2);
+  }
+
+  // White rabbit, side-on, facing right. Drawn around the origin (the body hitbox).
+  // Ears, tail and whiskers sit outside the hitbox on purpose; the body itself stays close to R.
+  function rabbit() {
+    var a = ear * 0.82 + (mode === "ready" ? Math.sin(t * 3.2) * 0.07 : 0) + (mode === "over" ? 0.28 : 0);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    // soft contact shadow, so the rabbit lifts off the background
+    ell(0, 17.2, 11, 3.0, 0);
+    ctx.fillStyle = "rgba(0,0,0,.16)";
+    ctx.fill();
+
+    // Fur is drawn twice: a slightly larger outline-colored pass, then the white fill.
+    // Overlaps hide internal seams, so only the outer edge keeps a stroke.
+    function earOuter(x, y, base, k, rx, ry, pad) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(base + a * k);
+      ell(0, -ry + 1.2, rx + pad, ry + pad, 0.06);
+      ctx.fill();
+      ctx.restore();
+    }
+    function earInner(x, y, base, k, rx, ry, inner) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(base + a * k);
+      ell(0, -ry + 1.2, rx, ry, 0.06);
+      ctx.fillStyle = "#f6f3ee";
+      ctx.fill();
+      ell(0.2, -ry + 2.4, rx * 0.5, ry * 0.7, 0.06);
+      ctx.fillStyle = inner;
+      ctx.fill();
+      ell(-0.35, -ry + 3.2, rx * 0.16, ry * 0.38, 0.06);
+      ctx.fillStyle = "rgba(255,255,255,.32)";
+      ctx.fill();
+      ctx.restore();
+    }
+    function bodyFur(pad) {
+      ell(-15.8, 3.4, 5.4 + pad, 5.2 + pad, -0.2); ctx.fill();
+      ell(-17.6, 2.0, 3.4 + pad, 3.2 + pad, 0.5); ctx.fill();
+      ell(-17.8, 5.0, 3.2 + pad, 2.8 + pad, -0.35); ctx.fill();
+      ell(-14.2, 1.5, 2.8 + pad, 2.6 + pad, 0.25); ctx.fill();
+      ell(-8.0, 10.6, 6.2 + pad, 4.3 + pad, 0.72); ctx.fill();
+      ell(-4.6, 13.8, 5.1 + pad, 2.2 + pad, 0.28); ctx.fill();
+      ell(-1.6, 2.6, 13.6 + pad, 10.8 + pad, -0.22); ctx.fill();
+      ell(7.2, 10.4, 4.0 + pad, 3.3 + pad, 0.2); ctx.fill();
+      ell(11.0, 13.0, 4.5 + pad, 2.0 + pad, 0.06); ctx.fill();
+      ell(10.4, -3.1, 9.6 + pad, 9.2 + pad, -0.08); ctx.fill();
+      ell(17.3, -0.7, 4.6 + pad, 3.25 + pad, 0.22); ctx.fill();
+    }
+
+    ctx.fillStyle = "rgba(52,48,45,.55)";
+    earOuter(6.0, -9.8, -0.22, 0.88, 3.7, 13.8, 1.2);
+    bodyFur(1.2);
+    earOuter(11.5, -10.2, 0.1, 1, 4.2, 14.6, 1.2);
+
+    earInner(6.0, -9.8, -0.22, 0.88, 3.7, 13.8, "#e59aaa");
+
+    ctx.fillStyle = "#ffffff";
+    ell(-15.8, 3.4, 5.4, 5.2, -0.2); ctx.fill();
+    ell(-17.6, 2.0, 3.4, 3.2, 0.5); ctx.fill();
+    ell(-17.8, 5.0, 3.2, 2.8, -0.35); ctx.fill();
+    ell(-14.2, 1.5, 2.8, 2.6, 0.25); ctx.fill();
+    ell(-14.6, 1.8, 1.6, 1.3, -0.3);
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fill();
+
+    ctx.fillStyle = "#efebe4";
+    ell(-8.0, 10.6, 6.2, 4.3, 0.72); ctx.fill();
+    ctx.fillStyle = "#f6f3ee";
+    ell(-4.6, 13.8, 5.1, 2.2, 0.28); ctx.fill();
+
+    ctx.fillStyle = "#f6f3ee";
+    ell(-1.6, 2.6, 13.6, 10.8, -0.22); ctx.fill();
+    ctx.fillStyle = "#fff8f2";
+    ell(0.4, 5.6, 8.2, 5.8, -0.18); ctx.fill();
+
+    ctx.fillStyle = "#efebe4";
+    ell(7.2, 10.4, 4.0, 3.3, 0.2); ctx.fill();
+    ctx.fillStyle = "#f6f3ee";
+    ell(11.0, 13.0, 4.5, 2.0, 0.06); ctx.fill();
+
+    ctx.fillStyle = "#f7f5f1";
+    ell(10.4, -3.1, 9.6, 9.2, -0.08); ctx.fill();
+    ell(17.3, -0.7, 4.6, 3.25, 0.22); ctx.fill();
+    ell(12.6, 1.05, 3.0, 1.8, 0.2);
+    ctx.fillStyle = "rgba(232,150,160,.32)"; ctx.fill();
+
+    earInner(11.5, -10.2, 0.1, 1, 4.2, 14.6, "#f0a3b2");
+
+    // sunglasses: side-on wayfarers, sitting on the eye, leaving the muzzle and pink nose clear
+    ctx.save();
+    ctx.strokeStyle = "#1a1c20";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(8.4, -4.55);
+    ctx.quadraticCurveTo(4.0, -5.1, 2.0, -3.0);
+    ctx.stroke();
+    ctx.translate(13.15, -4.55);
+    ctx.rotate(0.16);
+    (function (hw, hh, r) {
+      ctx.beginPath();
+      ctx.moveTo(-hw + r, -hh);
+      ctx.arcTo(hw, -hh, hw, hh, r);
+      ctx.arcTo(hw, hh, -hw, hh, r);
+      ctx.arcTo(-hw, hh, -hw, -hh, r);
+      ctx.arcTo(-hw, -hh, hw, -hh, r);
+      ctx.closePath();
+    })(5.15, 3.85, 1.85);
+    ctx.fillStyle = "#1a1c20";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0.05, 0.2, 3.85, 2.55, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#2c333c";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-1.45, -1.05, 1.55, 0.85, -0.4, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,.45)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(1.55, 1.0, 0.55, 0.35, 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,.18)";
+    ctx.fill();
+    ctx.restore();
+    // front of the frame, then the pink nose just ahead of it
+    ctx.strokeStyle = "#1a1c20";
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(17.7, -3.35);
+    ctx.lineTo(18.7, -2.95);
+    ctx.stroke();
+
+    ell(20.0, -1.05, 1.7, 1.25, 0.38);
+    ctx.fillStyle = "#e56b80";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(160,60,75,.4)";
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ell(19.5, -1.4, 0.55, 0.38, 0.38);
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.fill();
+
+    // small cool mouth on the muzzle, below the nose
+    ctx.strokeStyle = "rgba(90,70,70,.5)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(18.7, 1.15);
+    ctx.quadraticCurveTo(17.6, 2.4, 16.2, 1.75);
+    ctx.stroke();
+
+    // short whiskers
+    ctx.strokeStyle = "rgba(70,66,62,.32)";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(18.8, 0.5); ctx.lineTo(24.3, -0.85);
+    ctx.moveTo(19.1, 1.2); ctx.lineTo(24.7, 1.4);
+    ctx.moveTo(18.7, 1.85); ctx.lineTo(23.9, 3.35);
+    ctx.stroke();
+
+    // forehead sheen
+    ell(9.2, -7.6, 3.0, 1.45, -0.45);
+    ctx.fillStyle = "rgba(255,255,255,.4)";
+    ctx.fill();
+  }
+
   function draw() {
+    fitCanvas();
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * 8 * shake, (Math.random() - 0.5) * 8 * shake);
     var bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -123,14 +303,10 @@
       ctx.fillRect(b.x - 3, b.c - GAP / 2 - 6, BAR_W + 6, 6);
       ctx.fillRect(b.x - 3, b.c + GAP / 2, BAR_W + 6, 6);
     }
-    // bunny
     ctx.save();
     ctx.translate(BX, y);
     ctx.rotate(Math.max(-0.45, Math.min(0.9, vy / 700)));
-    ctx.beginPath(); ctx.arc(0, 0, R + 2, 0, 6.2832); ctx.fillStyle = "#cfc3ad"; ctx.fill();
-    ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.clip();
-    if (avatar && avatar.complete && avatar.naturalWidth) ctx.drawImage(avatar, -R, -R, R * 2, R * 2);
-    else { ctx.fillStyle = "#4ea3ff"; ctx.fillRect(-R, -R, R * 2, R * 2); }
+    rabbit();
     ctx.restore();
     // score
     ctx.textAlign = "center"; ctx.fillStyle = "#eef0f2";
