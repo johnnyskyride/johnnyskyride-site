@@ -195,6 +195,8 @@ The page **switches prices by itself** at 6:00 AM Central on 11/4: the itch.io s
 
 - Members sign in through Supabase Auth; profiles are in `members` (emails are hidden on the site).
 - Posts, likes and comments live in `posts`, `post_likes`, `comments`, `comment_likes`; articles in `articles` / `article_comments`; images in `gallery`.
+- **Pictures on the Board and Forum.** Confirmed members can attach up to 4 pictures (JPEG, PNG, WebP or GIF, 5 MB each) in a Board comment, a reply, an article comment, a new Forum thread, a Forum reply, or when editing their own Forum thread or reply. The picture button is next to the text box; they can also paste or drag a picture onto the box. Pictures are resized to about 1600px in the browser (GIFs are left as they are) and stored in the public Supabase bucket `board-media` under that member's user id. The site keeps the URLs in an `images` array on `comments`, `article_comments`, `forum_threads` and `forum_posts`. Older Board comments that stored a single picture or short video as a data URL in `media` still display as they did. Tapping a picture opens it larger. Anyone who can comment can attach pictures; posting is not opened to anyone new. The owner/Bot "What's happening" composer on the Board is unchanged: it still takes one photo or video and uploads it to the existing `media` bucket.
+- **Text boxes.** Every text box on the site grows with the text, up to about 400px on a desktop or half the screen on a phone, then scrolls inside the box (the page itself still scrolls). Forum threads and replies allow up to 5000 characters; Board and article comments stay at 280.
 - To remove something: Supabase → Table Editor → table → find the row → delete. (Back up first by exporting the table as CSV.)
 - Release Board posts (#outnow announcements): going forward, do not include a black heart (🖤). Leave existing Board posts unchanged.
 - Owner rule: johnnyskyride@outlook.com is the owner and must be the **only** owner. Never give anyone else owner/admin rights on the site; give helpers access through each service's team invite instead.
@@ -262,12 +264,12 @@ The Forum is the fourth tab on the Board page (Posts / Replies / Media / **Forum
 
 **Where it lives (Supabase, project wsrzkxmwufwceqqbstrj, schema public):**
 - `forum_topics`: topics and sub-topics. `parent_id` empty = top-level topic, set = sub-topic of that topic. `sort` orders them, `owner_only = true` means only you can start threads there (Announcements; its sub-topics inherit it).
-- `forum_threads`: title (max 120) + body (max 5000), `pinned`, `locked`, `likes`, `reply_count`.
-- `forum_posts`: replies (max 5000).
+- `forum_threads`: title (max 120) + body (max 5000), optional `images` (up to 4 pictures), `pinned`, `locked`, `likes`, `reply_count`.
+- `forum_posts`: replies (max 5000) and the same optional `images` array.
 - `forum_hearts`: who hearted what (counts update automatically).
 - `forum_settings`: one row of switches (see below).
-- Migration: `forum_tables`. Rules (RLS): everyone can read; members can only post as themselves; only you can pin/lock/move; members can edit their own threads (title + text) and replies, and delete them; you can edit and delete anything. Rate limit: 5 new threads and 30 replies per member per hour (you're exempt).
-- Migration `forum_reply_notify_and_self_edit`: self-edit rules. A guard (`forum_edit_guard`) stops members changing anything except title/text (not pin, lock, hearts, counts, topic or author); length limits still apply; any title/text change stamps `edited_at`, shown as a small *edited* tag.
+- Migration: `forum_tables`. Rules (RLS): everyone can read; members can only post as themselves; only you can pin/lock/move; members can edit their own threads (title, text and pictures) and replies, and delete them; you can edit and delete anything. Rate limit: 5 new threads and 30 replies per member per hour (you're exempt).
+- Migration `forum_reply_notify_and_self_edit`: self-edit rules. A guard (`forum_edit_guard`) stops members changing anything except title, text and pictures (not pin, lock, hearts, counts, topic or author); length limits still apply; any title, text or picture change stamps `edited_at`, shown as a small *edited* tag. Edit is an inline form on the thread (not a browser prompt), so long text can scroll and pictures can be added or removed.
 
 **Moderate (log in as owner first):**
 - Open a thread: under it you get **Pin / Lock / Edit / Delete** on every thread. Locked threads take no new replies except yours. Replies have **Edit / Delete**. Members see **Edit / Delete** only on their own.

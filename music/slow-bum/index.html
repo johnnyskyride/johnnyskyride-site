@@ -489,8 +489,34 @@
   .mention { color:var(--accent); cursor:pointer; }
   .show-more { color:var(--accent); cursor:pointer; font-size:15px; margin-top:4px; }
   .embed { border: 1px solid #2f3336; border-radius: 16px; padding: 12px; margin-top: 10px; }
-  .reply-box { width: 69ch; max-width: 100%; resize: none; overflow: hidden; background: transparent; border: 0; border-bottom: 1px solid #2f3336; color: inherit; font: inherit; padding: 8px 0; }
+  .reply-box { width: 69ch; max-width: 100%; resize: none; background: transparent; border: 0; border-bottom: 1px solid #2f3336; color: inherit; font: inherit; padding: 8px 0; }
   @media (max-width: 700px) { .reply-box { width: 29ch; } }
+
+  /* text boxes: grow with the text, then scroll inside (50vh on phones, 400px on desktop) */
+  textarea { max-height: 400px; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #536471 #16181c; }
+  textarea::-webkit-scrollbar { width: 8px; }
+  textarea::-webkit-scrollbar-track { background: #16181c; border-radius: 4px; }
+  textarea::-webkit-scrollbar-thumb { background: #536471; border-radius: 4px; }
+  @media (max-width: 700px) { textarea { max-height: 50vh; max-height: 50dvh; } }
+  textarea.bm-drop { outline: 2px dashed var(--accent, #1d9bf0); outline-offset: 2px; }
+  /* pictures in comments, replies and forum posts */
+  .bm-btn { cursor: pointer; color: #71767b; font-size: 17px; line-height: 1; padding: 4px 6px; user-select: none; -webkit-user-select: none; }
+  .bm-btn:hover { color: var(--accent, #1d9bf0); }
+  .bm-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+  .bm-strip:not(:empty) { margin-top: 6px; }
+  .bm-th { position: relative; width: 64px; height: 64px; }
+  .bm-th img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #2f3336; display: block; }
+  .bm-x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #2f3336; color: #fff; font-size: 11px; line-height: 22px; padding: 0; cursor: pointer; }
+  .bm-imgs { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 6px; max-width: 100%; }
+  .bm-imgs.c2, .bm-imgs.c3, .bm-imgs.c4 { grid-template-columns: 1fr 1fr; }
+  .bm-imgs img { width: 100%; height: 160px; object-fit: cover; border-radius: 12px; cursor: zoom-in; background: #16181c; display: block; }
+  .bm-imgs.c1 img { width: auto; max-width: 100%; height: auto; max-height: 420px; object-fit: contain; }
+  .bm-lb { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
+  .bm-lb img { max-width: 96vw; max-height: 92vh; object-fit: contain; }
+  .bm-lb-x { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #2f3336; color: #fff; font-size: 16px; cursor: pointer; }
+  .fm-editing > .body, .fm-editing > .actions, .fm-editing > .fm-mod, .fm-editing > .bm-imgs, .fm-editing > .fm-title { display: none; }
+  .fm-edit { display: grid; gap: 8px; margin-top: 6px; }
+  .fm-edit input, .fm-edit textarea { width: 100%; box-sizing: border-box; background: #000; color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px; }
   .mention:hover { text-decoration:underline; }
   body.owner .starred-only, body.bot .starred-only { display: inline !important; }
   body.owner button.owner-only, body.owner .owner-only button { display: inline-block !important; }
@@ -1352,6 +1378,161 @@ no one × nothing × nuh uh</div>
     <button onclick="closeMember()" style="background:#000;color:#e7e9ea;border:1px solid #2f3336">Close</button>
   </div>
 </div>
+<script>
+/* Board media + text boxes (shared): picture attach for every member composer, and auto-growing scrollable textareas.
+   Pictures go to the public Supabase bucket "board-media" under <your uid>/, max 4 per comment/post, resized to 1600px. */
+var BM = (function(){
+  var MAX = 4, MAX_PX = 1600, MAX_BYTES = 5 * 1024 * 1024;
+  var BASE = "https://wsrzkxmwufwceqqbstrj.supabase.co/storage/v1/object/public/board-media/";
+  var ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+  var st = {}, locks = {};
+  function say(m){ try { if (typeof showToast === "function") return showToast(m); } catch (e) {} alert(m); }
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+  function isMine(u){ return typeof u === "string" && u.indexOf(BASE) === 0; }
+  function items(k){ return st[k] || (st[k] = []); }
+  function tools(k){
+    return '<label class="bm-btn" title="Add pictures" aria-label="Add pictures">\uD83D\uDDBC<input type="file" accept="' + ACCEPT + '" multiple hidden onchange="BM.pick(\'' + k + '\',this)"></label>';
+  }
+  function strip(k){ return '<div class="bm-strip" id="bm-strip-' + k + '"></div>'; }
+  function render(k){
+    var box = document.getElementById("bm-strip-" + k); if (!box) return;
+    box.innerHTML = items(k).map(function(it, i){
+      return '<span class="bm-th"><img src="' + esc(it.url || it.preview) + '" alt="Attached picture ' + (i + 1) + '"><button type="button" class="bm-x" title="Remove picture" aria-label="Remove picture" onclick="BM.remove(\'' + k + '\',' + i + ')">\u2715</button></span>';
+    }).join("");
+  }
+  function add(k, files){
+    var list = Array.prototype.slice.call(files || []), arr = items(k), skipped = 0;
+    list.forEach(function(f){
+      if (!/^image\//.test(f.type) || /svg/.test(f.type)) { skipped++; return; }
+      if (arr.length >= MAX) { skipped++; return; }
+      if (f.type === "image/gif" && f.size > MAX_BYTES) { say("That GIF is over 5 MB."); return; }
+      arr.push({ file: f, preview: URL.createObjectURL(f) });
+    });
+    if (skipped) say("Pictures only (JPG, PNG, WebP, GIF), up to " + MAX + " per post.");
+    render(k);
+  }
+  function pick(k, input){ add(k, input.files); input.value = ""; }
+  function remove(k, i){
+    var a = items(k), it = a[i]; if (!it) return;
+    if (it.preview) { try { URL.revokeObjectURL(it.preview); } catch (e) {} }
+    a.splice(i, 1); render(k);
+  }
+  function count(k){ return items(k).length; }
+  function clear(k){ items(k).forEach(function(it){ if (it.preview) { try { URL.revokeObjectURL(it.preview); } catch (e) {} } }); delete st[k]; render(k); }
+  function setExisting(k, urls){ st[k] = (urls || []).filter(isMine).map(function(u){ return { url: u }; }); render(k); }
+  function lock(k){ if (locks[k]) return false; locks[k] = 1; return true; }
+  function unlock(k){ delete locks[k]; }
+  function decode(file){
+    if (window.createImageBitmap) return createImageBitmap(file).catch(function(){ return viaImg(file); });
+    return viaImg(file);
+  }
+  function viaImg(file){
+    return new Promise(function(res, rej){
+      var u = URL.createObjectURL(file), im = new Image();
+      im.onload = function(){ URL.revokeObjectURL(u); res(im); };
+      im.onerror = function(){ URL.revokeObjectURL(u); rej(new Error("Could not read that picture.")); };
+      im.src = u;
+    });
+  }
+  function toBlob(c, type, q){ return new Promise(function(res){ c.toBlob(res, type, q); }); }
+  async function prep(file){
+    if (file.type === "image/gif") return { blob: file, type: "image/gif", ext: "gif" };
+    var im = await decode(file);
+    var w = im.width, h = im.height, s = Math.min(1, MAX_PX / Math.max(w, h));
+    var cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(h * s));
+    var c = document.createElement("canvas"); c.width = cw; c.height = ch;
+    var x = c.getContext("2d"); x.drawImage(im, 0, 0, cw, ch);
+    var b = await toBlob(c, "image/webp", 0.86), type = "image/webp", ext = "webp";
+    if (!b || b.type !== "image/webp") {
+      x.globalCompositeOperation = "destination-over"; x.fillStyle = "#fff"; x.fillRect(0, 0, cw, ch);
+      b = await toBlob(c, "image/jpeg", 0.86); type = "image/jpeg"; ext = "jpg";
+    }
+    if (!b) throw new Error("Could not process that picture.");
+    return { blob: b, type: type, ext: ext };
+  }
+  // upload any picked pictures; returns the list of public URLs (existing ones are kept as-is)
+  async function urls(k){
+    var arr = items(k), out = [];
+    if (!arr.length) return out;
+    var sess = (await sb.auth.getSession()).data.session;
+    if (!sess) throw new Error("Log in to add pictures.");
+    for (var i = 0; i < arr.length; i++) {
+      var it = arr[i];
+      if (it.url) { out.push(it.url); continue; }
+      var p = await prep(it.file);
+      if (p.blob.size > MAX_BYTES) throw new Error("A picture is over 5 MB.");
+      var path = sess.user.id + "/" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + "." + p.ext;
+      var r = await sb.storage.from("board-media").upload(path, p.blob, { contentType: p.type, cacheControl: "31536000", upsert: false });
+      if (r.error) throw new Error("Picture upload failed: " + r.error.message);
+      out.push(BASE + path);
+    }
+    return out;
+  }
+  function mimeOf(u){ var e = (String(u).split(".").pop() || "").toLowerCase(); return e === "png" ? "image/png" : e === "gif" ? "image/gif" : e === "webp" ? "image/webp" : "image/jpeg"; }
+  function purge(list){
+    try {
+      var paths = (list || []).filter(isMine).map(function(u){ return u.slice(BASE.length); });
+      if (paths.length && typeof sb !== "undefined" && sb) sb.storage.from("board-media").remove(paths);
+    } catch (e) {}
+  }
+  function imagesHtml(list, legacy){
+    var a = (list || []).filter(isMine); if (!a.length) return "";
+    return '<div class="bm-imgs c' + Math.min(a.length, 4) + '">' + a.map(function(u){
+      return '<img loading="lazy" decoding="async" src="' + esc(u) + '" alt="Picture" onclick="event.stopPropagation();BM.open(this.src)">';
+    }).join("") + '</div>';
+  }
+  function open(u){
+    if (!isMine(u)) return;
+    var d = document.createElement("div"); d.className = "bm-lb"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Picture");
+    d.innerHTML = '<img src="' + esc(u) + '" alt="Picture"><button type="button" class="bm-lb-x" aria-label="Close">\u2715</button>';
+    function close(){ d.remove(); document.removeEventListener("keydown", onKey); }
+    function onKey(e){ if (e.key === "Escape") close(); }
+    d.addEventListener("click", close); document.addEventListener("keydown", onKey);
+    document.body.appendChild(d);
+  }
+  // ---- paste / drop pictures into any textarea marked data-bm ----
+  document.addEventListener("paste", function(e){
+    var t = e.target; if (!t || t.tagName !== "TEXTAREA" || !t.hasAttribute("data-bm")) return;
+    var fs = e.clipboardData && e.clipboardData.files; if (!fs || !fs.length) return;
+    var imgs = Array.prototype.filter.call(fs, function(f){ return /^image\//.test(f.type); });
+    if (!imgs.length) return;
+    e.preventDefault(); add(t.id, imgs);
+  });
+  function hasFiles(e){ return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+  document.addEventListener("dragover", function(e){
+    var t = e.target; if (t && t.tagName === "TEXTAREA" && t.hasAttribute("data-bm") && hasFiles(e)) { e.preventDefault(); t.classList.add("bm-drop"); }
+  });
+  document.addEventListener("dragleave", function(e){ if (e.target && e.target.classList) e.target.classList.remove("bm-drop"); });
+  document.addEventListener("drop", function(e){
+    var t = e.target; if (!t || t.tagName !== "TEXTAREA" || !t.hasAttribute("data-bm") || !hasFiles(e)) return;
+    e.preventDefault(); t.classList.remove("bm-drop"); add(t.id, e.dataTransfer.files);
+  });
+  // ---- every textarea grows with its text up to a max height (50vh phones / 400px desktop), then scrolls inside ----
+  function grow(ta){
+    if (!ta || ta.tagName !== "TEXTAREA" || !ta.isConnected) return;
+    var cs = getComputedStyle(ta);
+    if (cs.display === "none") return;
+    ta.style.height = "auto";
+    var sh = ta.scrollHeight, bb = cs.boxSizing === "border-box";
+    var extra = bb ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)
+                   : -((parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0));
+    var max = parseFloat(cs.maxHeight); if (!isFinite(max)) max = 1e9;
+    ta.style.height = Math.min(sh + extra, max) + "px";
+  }
+  document.addEventListener("input", function(e){ if (e.target && e.target.tagName === "TEXTAREA") grow(e.target); });
+  document.addEventListener("focusin", function(e){ if (e.target && e.target.tagName === "TEXTAREA") grow(e.target); });
+  var queued = false;
+  function growAll(root){ (root || document).querySelectorAll("textarea").forEach(grow); }
+  function schedule(){ if (queued) return; queued = true; requestAnimationFrame(function(){ queued = false; growAll(); }); }
+  new MutationObserver(function(ms){
+    for (var i = 0; i < ms.length; i++) { if (ms[i].addedNodes.length) { schedule(); return; } }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", schedule);
+  window.addEventListener("orientationchange", schedule);
+  return { tools: tools, strip: strip, pick: pick, add: add, remove: remove, count: count, clear: clear, setExisting: setExisting,
+           lock: lock, unlock: unlock, urls: urls, mimeOf: mimeOf, purge: purge, imagesHtml: imagesHtml, open: open, grow: grow, growAll: growAll, isMine: isMine, say: say };
+})();
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 
@@ -1473,7 +1654,7 @@ async function loadComments(){
   const grouped = {};
   (data || []).forEach(r => {
     (grouped[r.post_id] = grouped[r.post_id] || []).push({
-      id: r.id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name, h: r.handle, t: r.body, avatar: r.avatar, media: r.media, mediaType: r.media_type, reply: r.is_reply, bot: r.bot,
+      id: r.id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name, h: r.handle, t: r.body, avatar: r.avatar, media: r.media, mediaType: r.media_type, images: r.images || [], reply: r.is_reply, bot: r.bot,
       d: fmtStamp(r.created_at), ts: new Date(r.created_at).getTime()
     });
   });
@@ -1637,11 +1818,11 @@ async function renderFeed(){
         <div class="reply">
           ${renderThread("post", id, cs)}
           <div class="reply-row">
-          <textarea id="r-${id}" class="reply-box" maxlength="280" placeholder="Post your reply" rows="1" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();addReply('${id}')}"></textarea>
-          <label style="cursor:pointer;color:#71767b;font-size:13px">＋<input type="file" accept="image/*,video/*,.gif" style="display:none" onchange="attachCommentMedia('${id}', this)"></label>
+          <textarea id="r-${id}" class="reply-box" data-bm maxlength="280" placeholder="Post your reply" rows="1" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();addReply('${id}')}"></textarea>
+          ${BM.tools("r-"+id)}<label style="cursor:pointer;color:#71767b;font-size:13px" title="Attach a short video" aria-label="Attach a short video">＋<input type="file" accept="video/*" style="display:none" onchange="attachCommentMedia('${id}', this)"></label>
           ${fmtButtons()}<button class="rabbit-send" title="Send" aria-label="Send comment" onclick="addReply('${id}')">🐇</button>
           </div>
-          <span id="rc-prev-${id}"></span>
+          ${BM.strip("r-"+id)}<span id="rc-prev-${id}"></span>
         </div>
       </div>
     </article>`;
@@ -1764,9 +1945,11 @@ function canDeleteComment(handle){
 async function deleteComment(id){
   if (!id || !sb || !currentSession) return;
   if (!confirm("Delete this comment?")) return;
+  const gone = ((CMT.post[id] || {}).images || []).slice();
   const { data, error } = await sb.from("comments").delete().eq("id", id).select("id");
   if (error) { alert("Could not delete: " + error.message); return; }
   if (!data || !data.length) { alert("Could not delete this comment."); return; }
+  BM.purge(gone);
   renderFeed();
 }
 function focusReply(id){ const el=document.getElementById("r-"+id); if(el) el.focus(); }
@@ -1788,28 +1971,37 @@ async function addReply(id){
   const me = session ? currentUser() : null;
   if(!session || !me){ alert("Log in to comment."); openAuth(); return; }
   if(!me.bot && !me.confirmed){ alert("Confirm your email before commenting."); return; }
-  const el = document.getElementById("r-"+id);
+  const key = "r-"+id;
+  const el = document.getElementById(key);
   const t = el.value.trim().slice(0, 280);
   const media = commentMedia[id];
-  if(!t && !media) return;
-  const entry = {
-    id: "c"+Date.now(),
-    post_id: id,
-    name: me.name,
-    handle: me.handle,
-    avatar: me.avatar || "",
-    body: t,
-    media: media ? media.data : null,
-    media_type: media ? media.type : null,
-    is_reply: isOwner() || isBot(me),
-    bot: isBot(me)
-  };
-  const { error } = await sb.from("comments").insert(entry);
-  if (error) { alert("Could not reply: " + error.message); return; }
-  notifyMentions(t, me.handle, !!me.bot);
-  el.value = "";
-  delete commentMedia[id];
-  renderFeed();
+  if(!t && !media && !BM.count(key)) return;
+  if(!BM.lock(key)) return;
+  try {
+    let imgs;
+    try { imgs = await BM.urls(key); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    const first = media ? null : (imgs[0] || null);
+    const entry = {
+      id: "c"+Date.now(),
+      post_id: id,
+      name: me.name,
+      handle: me.handle,
+      avatar: me.avatar || "",
+      body: t,
+      media: media ? media.data : first,
+      media_type: media ? media.type : (first ? BM.mimeOf(first) : null),
+      images: imgs,
+      is_reply: isOwner() || isBot(me),
+      bot: isBot(me)
+    };
+    const { error } = await sb.from("comments").insert(entry);
+    if (error) { alert("Could not reply: " + error.message); return; }
+    notifyMentions(t, me.handle, !!me.bot);
+    el.value = "";
+    BM.clear(key);
+    delete commentMedia[id];
+    renderFeed();
+  } finally { BM.unlock(key); }
 }
 function escapeHtml(s){
   return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -2393,9 +2585,10 @@ function readArticle(id){
       <div id="art-comments" style="margin-top:16px"></div>
       <div class="reply">
         <div class="reply-row">
-          <textarea id="art-reply" class="reply-box" maxlength="280" rows="1" placeholder="Comment on this article" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();addArtComment('${a.id}')}"></textarea>
-          ${fmtButtons()}<button class="rabbit-send" title="Send" aria-label="Send comment" onclick="addArtComment('${a.id}')">🐇</button>
+          <textarea id="art-reply" class="reply-box" data-bm maxlength="280" rows="1" placeholder="Comment on this article" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();addArtComment('${a.id}')}"></textarea>
+          ${BM.tools("art-reply")}${fmtButtons()}<button class="rabbit-send" title="Send" aria-label="Send comment" onclick="addArtComment('${a.id}')">🐇</button>
         </div>
+        ${BM.strip("art-reply")}
       </div>
     </div>`;
   renderArtComments(id);
@@ -2405,10 +2598,10 @@ function readArticle(id){
 async function renderArtComments(aid){
   const box = document.getElementById("art-comments");
   if (!box || !sb) return;
-  const { data, error } = await sb.from("article_comments").select("id,article_id,parent_id,likes,name,handle,avatar,body,bot,created_at").eq("article_id", aid).order("created_at", { ascending: true });
+  const { data, error } = await sb.from("article_comments").select("id,article_id,parent_id,likes,name,handle,avatar,body,images,bot,created_at").eq("article_id", aid).order("created_at", { ascending: true });
   if (error) { console.error(error); return; }
   await loadMyCommentLikes();
-  const list = (data||[]).map(r => ({ id: r.id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name || r.handle, h: r.handle, t: r.body, avatar: r.avatar, bot: r.bot }));
+  const list = (data||[]).map(r => ({ id: r.id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name || r.handle, h: r.handle, t: r.body, images: r.images || [], avatar: r.avatar, bot: r.bot }));
   box.innerHTML = renderThread("article", aid, list);
 }
 async function addArtComment(aid){
@@ -2418,18 +2611,25 @@ async function addArtComment(aid){
   if(!me.bot && !me.confirmed && !me.owner){ alert("Confirm your email before commenting."); return; }
   const el = document.getElementById("art-reply");
   const t = el.value.trim().slice(0, 280);
-  if(!t) return;
-  const entry = { id: "ac" + Date.now(), article_id: aid, name: me.name, handle: me.handle, avatar: me.avatar || "", body: t, bot: !me.owner && isBot(me) };
-  const { error } = await sb.from("article_comments").insert(entry);
-  if (error) { alert("Could not comment: " + error.message); return; }
-  el.value = "";
-  renderArtComments(aid);
+  if(!t && !BM.count("art-reply")) return;
+  if(!BM.lock("art-reply")) return;
+  try {
+    let imgs;
+    try { imgs = await BM.urls("art-reply"); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    const entry = { id: "ac" + Date.now(), article_id: aid, name: me.name, handle: me.handle, avatar: me.avatar || "", body: t || "\uD83D\uDCF7", images: imgs, bot: !me.owner && isBot(me) };
+    const { error } = await sb.from("article_comments").insert(entry);
+    if (error) { alert("Could not comment: " + error.message); return; }
+    el.value = ""; BM.grow(el); BM.clear("art-reply");
+    renderArtComments(aid);
+  } finally { BM.unlock("art-reply"); }
 }
 async function deleteArtComment(id, aid){
   if(!confirm("Delete this comment?")) return;
+  const gone = ((CMT.article[id] || {}).images || []).slice();
   const { data, error } = await sb.from("article_comments").delete().eq("id", id).select("id");
   if (error) { alert("Could not delete: " + error.message); return; }
   if (!data || !data.length) { alert("Could not delete this comment."); return; }
+  BM.purge(gone);
   renderArtComments(aid);
 }
 
@@ -3088,7 +3288,8 @@ function commentHtml(kind, ownerId, c, depth, kids){
         ? ` <button data-cid="${escapeHtml(c.id)}" onclick="deleteComment(this.dataset.cid)" title="Delete comment" aria-label="Delete comment" class="c-del">✕</button>`
         : ` <button data-cid="${escapeHtml(c.id)}" data-aid="${escapeHtml(ownerId)}" onclick="deleteArtComment(this.dataset.cid, this.dataset.aid)" title="Delete comment" aria-label="Delete comment" class="c-del">✕</button>`)
     : "";
-  const media = c.media ? (c.mediaType && c.mediaType.startsWith("video")
+  const mediaDup = c.media && (c.images || []).indexOf(c.media) >= 0;
+  const media = c.media && !mediaDup ? (c.mediaType && c.mediaType.startsWith("video")
       ? `<video src="${c.media}" controls playsinline style="max-width:100%;border-radius:12px;margin-top:6px"></video>`
       : `<img loading="lazy" decoding="async" src="${c.media}" style="max-width:100%;border-radius:12px;margin-top:6px">`) : "";
   let children = "";
@@ -3098,7 +3299,7 @@ function commentHtml(kind, ownerId, c, depth, kids){
     else children = ch.map(x => commentHtml(kind, ownerId, x, depth + 1, kids)).join("");
     children = `<div class="c-children${depth + 1 > THREAD_MAX_INDENT ? " flat" : ""}">${children}</div>`;
   }
-  return `<div class="comment" data-depth="${depth}" data-ckind="${kind}" data-comment="${escapeHtml(c.id)}"><b style="cursor:pointer" onclick="openMember('${escapeHtml(c.h)}')">${escapeHtml(c.n)}</b>${commentStar(c)} <span style="color:#71767b;cursor:pointer" onclick="openMember('${escapeHtml(c.h)}')">@${escapeHtml(c.h)}</span>${del}<div>${linkMentions(c.t || "")}</div>${media}
+  return `<div class="comment" data-depth="${depth}" data-ckind="${kind}" data-comment="${escapeHtml(c.id)}"><b style="cursor:pointer" onclick="openMember('${escapeHtml(c.h)}')">${escapeHtml(c.n)}</b>${commentStar(c)} <span style="color:#71767b;cursor:pointer" onclick="openMember('${escapeHtml(c.h)}')">@${escapeHtml(c.h)}</span>${del}<div>${linkMentions(c.t || "")}</div>${media}${BM.imagesHtml(c.images)}
     ${c.d ? `<div class="stamp">${escapeHtml(c.d)}</div>` : ""}
     <div class="c-actions">
       <span ${attrs} onclick="openCommentReply(this.dataset.kind, this.dataset.cid)" title="Reply" aria-label="Reply">💬 ${ch.length || ""}</span>
@@ -3130,7 +3331,7 @@ function openCommentReply(kind, cid){
   const slot = document.getElementById("crs-" + kind + "-" + domKey(cid)); if (!slot) return;
   if (slot.innerHTML) { slot.innerHTML = ""; return; }
   const tid = "crt-" + kind + "-" + domKey(cid);
-  slot.innerHTML = `<div class="reply-row"><textarea id="${tid}" class="reply-box" maxlength="280" rows="1" placeholder="Reply to @${escapeHtml(c.h)}" data-kind="${kind}" data-cid="${escapeHtml(cid)}" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();sendCommentReply(this.dataset.kind,this.dataset.cid)}"></textarea>${fmtButtons()}<button class="rabbit-send" title="Send" aria-label="Send reply" data-kind="${kind}" data-cid="${escapeHtml(cid)}" onclick="sendCommentReply(this.dataset.kind,this.dataset.cid)">🐇</button></div>`;
+  slot.innerHTML = `<div class="reply-row"><textarea id="${tid}" class="reply-box" data-bm maxlength="280" rows="1" placeholder="Reply to @${escapeHtml(c.h)}" data-kind="${kind}" data-cid="${escapeHtml(cid)}" onkeydown="if(event.key==='Enter'&&event.ctrlKey){event.preventDefault();sendCommentReply(this.dataset.kind,this.dataset.cid)}"></textarea>${BM.tools(tid)}${fmtButtons()}<button class="rabbit-send" title="Send" aria-label="Send reply" data-kind="${kind}" data-cid="${escapeHtml(cid)}" onclick="sendCommentReply(this.dataset.kind,this.dataset.cid)">🐇</button></div>${BM.strip(tid)}`;
   const ta = document.getElementById(tid);
   ta.value = "@" + c.h + " ";
   ta.focus();
@@ -3142,25 +3343,33 @@ async function sendCommentReply(kind, cid){
   if(!session || !me){ alert("Log in to comment."); openAuth(); return; }
   if(!me.bot && !me.confirmed && !me.owner){ alert("Confirm your email before commenting."); return; }
   const parent = CMT[kind][cid]; if (!parent) return;
-  const el = document.getElementById("crt-" + kind + "-" + domKey(cid)); if (!el) return;
+  const key = "crt-" + kind + "-" + domKey(cid);
+  const el = document.getElementById(key); if (!el) return;
   const t = el.value.trim().slice(0, 280);
-  if (!t || t === "@" + parent.h) return;
-  let error;
-  if (kind === "post") {
-    ({ error } = await sb.from("comments").insert({
-      id: "c" + Date.now(), post_id: parent.ownerId, parent_id: cid,
-      name: me.name, handle: me.handle, avatar: me.avatar || "", body: t,
-      media: null, media_type: null, is_reply: isOwner() || isBot(me), bot: isBot(me)
-    }));
-  } else {
-    ({ error } = await sb.from("article_comments").insert({
-      id: "ac" + Date.now(), article_id: parent.ownerId, parent_id: cid,
-      name: me.name, handle: me.handle, avatar: me.avatar || "", body: t, bot: !me.owner && isBot(me)
-    }));
-  }
-  if (error) { alert("Could not reply: " + error.message); return; }
-  openThreads.add(ckey(kind, cid));
-  rerenderThread(kind, parent.ownerId);
+  if ((!t || t === "@" + parent.h) && !BM.count(key)) return;
+  if (!BM.lock(key)) return;
+  try {
+    let imgs;
+    try { imgs = await BM.urls(key); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    const first = imgs[0] || null;
+    let error;
+    if (kind === "post") {
+      ({ error } = await sb.from("comments").insert({
+        id: "c" + Date.now(), post_id: parent.ownerId, parent_id: cid,
+        name: me.name, handle: me.handle, avatar: me.avatar || "", body: t,
+        media: first, media_type: first ? BM.mimeOf(first) : null, images: imgs, is_reply: isOwner() || isBot(me), bot: isBot(me)
+      }));
+    } else {
+      ({ error } = await sb.from("article_comments").insert({
+        id: "ac" + Date.now(), article_id: parent.ownerId, parent_id: cid,
+        name: me.name, handle: me.handle, avatar: me.avatar || "", body: (t && t !== "@" + parent.h) ? t : (t || "\uD83D\uDCF7"), images: imgs, bot: !me.owner && isBot(me)
+      }));
+    }
+    if (error) { alert("Could not reply: " + error.message); return; }
+    BM.clear(key);
+    openThreads.add(ckey(kind, cid));
+    rerenderThread(kind, parent.ownerId);
+  } finally { BM.unlock(key); }
 }
 async function toggleCommentLike(kind, cid){
   const session = sb ? (await sb.auth.getSession()).data.session : null;
@@ -3522,11 +3731,11 @@ async function loadReplyEntries(posts){
   });
   if (sb) {
     const [{ data: ac }, arts] = await Promise.all([
-      sb.from("article_comments").select("id,article_id,parent_id,likes,name,handle,avatar,body,bot,created_at").order("created_at", { ascending: true }),
+      sb.from("article_comments").select("id,article_id,parent_id,likes,name,handle,avatar,body,images,bot,created_at").order("created_at", { ascending: true }),
       loadArticles()
     ]);
     const artMap = {}; (arts || []).forEach(a => artMap[a.id] = a);
-    const rows = (ac || []).map(r => ({ id: r.id, aid: r.article_id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name || r.handle, h: r.handle, t: r.body, avatar: r.avatar, bot: r.bot, ts: new Date(r.created_at).getTime(), d: fmtStamp(r.created_at) }));
+    const rows = (ac || []).map(r => ({ id: r.id, aid: r.article_id, parent: r.parent_id || null, likes: r.likes || 0, n: r.name || r.handle, h: r.handle, t: r.body, images: r.images || [], avatar: r.avatar, bot: r.bot, ts: new Date(r.created_at).getTime(), d: fmtStamp(r.created_at) }));
     const byId = {}; rows.forEach(c => { byId[c.id] = c; CMT.article[c.id] = Object.assign({}, c, { kind: "article", ownerId: c.aid }); });
     rows.forEach(c => {
       if (!isOwnerOrBotHandle(c)) return;
@@ -3557,7 +3766,8 @@ function replyEntryHtml(e){
       <div class="who"><b>${escapeHtml(c.n)}</b>${commentStar(c)} <span>@${escapeHtml(c.h)}</span></div>
       ${ctxLine ? `<div class="reply-to" ${go}>${ctxLine}</div>` : ""}
       <div class="body" ${go} style="cursor:pointer">${linkMentions(c.t || "")}</div>
-      ${c.media && /^https?:|^data:image\//.test(c.media) ? (c.mediaType && c.mediaType.startsWith("video") ? `<div class="post-media"><video src="${c.media}" controls playsinline></video></div>` : `<div class="post-media"><img loading="lazy" decoding="async" src="${c.media}" alt=""></div>`) : ""}
+      ${BM.imagesHtml(c.images)}
+      ${c.media && !(c.images || []).includes(c.media) && /^https?:|^data:image\//.test(c.media) ? (c.mediaType && c.mediaType.startsWith("video") ? `<div class="post-media"><video src="${c.media}" controls playsinline></video></div>` : `<div class="post-media"><img loading="lazy" decoding="async" src="${c.media}" alt=""></div>`) : ""}
       ${preview}
       ${c.d ? `<div class="stamp">${escapeHtml(c.d)}</div>` : ""}
       <div class="c-actions">
@@ -3800,8 +4010,9 @@ async function forumTopicView(seq){
   let compose;
   if (canThread) compose = `<div class="fm-compose" id="fm-new">
       <input id="fm-title" maxlength="120" placeholder="Thread title" autocomplete="off">
-      <textarea id="fm-body" class="reply-box" maxlength="5000" rows="4" placeholder="What do you want to talk about?"></textarea>
-      <div class="fm-row">${fmtButtons("fm-body")}<button class="fm-btn" onclick="forumNewThread(${t.id})">Post thread</button></div></div>`;
+      <textarea id="fm-body" class="reply-box" data-bm maxlength="5000" rows="4" placeholder="What do you want to talk about?"></textarea>
+      ${BM.strip("fm-body")}
+      <div class="fm-row">${BM.tools("fm-body")}${fmtButtons("fm-body")}<button class="fm-btn" onclick="forumNewThread(${t.id})">Post thread</button></div></div>`;
   else if (!me && forumOwnerOnly(t)) compose = "";
   else if (!me) compose = `<div class="fm-note"><a href="javascript:void(0)" onclick="openAuth()">Become a member</a> to start a thread.</div>`;
   else compose = forumOwnerOnly(t) ? `<div class="fm-note">Only Johnny posts new threads here. You can reply to them.</div>` : "";
@@ -3834,14 +4045,14 @@ async function forumThreadView(seq){
   if (own || forumMine(th.handle)) mod.push(`<button onclick="forumEditThread(${th.id})">Edit</button>`);
   if (own || forumMine(th.handle)) mod.push(`<button onclick="forumDelete('thread',${th.id})">Delete</button>`);
   const reply = th.locked && !own ? `<div class="fm-note">🔒 This thread is locked.</div>`
-    : me ? `<div class="fm-compose"><textarea id="fm-reply" class="reply-box" maxlength="5000" rows="3" placeholder="Write a reply"></textarea><div class="fm-row">${fmtButtons("fm-reply")}<button class="fm-btn" onclick="forumReply(${th.id})">Reply</button></div></div>`
+    : me ? `<div class="fm-compose"><textarea id="fm-reply" class="reply-box" data-bm maxlength="5000" rows="3" placeholder="Write a reply"></textarea>${BM.strip("fm-reply")}<div class="fm-row">${BM.tools("fm-reply")}${fmtButtons("fm-reply")}<button class="fm-btn" onclick="forumReply(${th.id})">Reply</button></div></div>`
     : `<div class="fm-note"><a href="javascript:void(0)" onclick="openAuth()">Become a member</a> to reply.</div>`;
   forumEl().innerHTML = forumCrumbs(t) + `<article class="fm-post fm-op">
       <img class="av" loading="lazy" decoding="async" src="${forumAv(th)}" alt="">
       <div class="fm-pbody">
         <div class="who">${forumWho(th)}<span class="h"> · ${forumAgo(th.created_at)}${th.edited_at ? ` · <span class="fm-edited" title="Edited ${escapeHtml(forumAgo(th.edited_at))}">edited</span>` : ""}</span></div>
         <h2 class="fm-title">${th.pinned ? "📌 " : ""}${th.locked ? "🔒 " : ""}${escapeHtml(th.title)}</h2>
-        <div class="body">${formatText(th.body)}</div>
+        <div class="body">${formatText(th.body)}</div>${BM.imagesHtml(th.images)}
         <div class="actions">${forumHeart("thread", th)}<span onclick="forumShare(${th.id})" title="Share">↗</span><span style="color:#71767b">💬 ${th.reply_count}</span></div>
         ${mod.length ? `<div class="fm-mod">${mod.join("")}</div>` : ""}
       </div></article>
@@ -3849,7 +4060,7 @@ async function forumThreadView(seq){
       <img class="av" loading="lazy" decoding="async" src="${forumAv(p)}" alt="">
       <div class="fm-pbody">
         <div class="who">${forumWho(p)}<span class="h"> · ${forumAgo(p.created_at)}${p.edited_at ? ` · <span class="fm-edited" title="Edited ${escapeHtml(forumAgo(p.edited_at))}">edited</span>` : ""}</span></div>
-        <div class="body">${formatText(p.body)}</div>
+        <div class="body">${formatText(p.body)}</div>${BM.imagesHtml(p.images)}
         <div class="actions">${forumHeart("post", p)}${own || forumMine(p.handle) ? `<span onclick="forumEditPost(${p.id})">Edit</span>` : ""}${own || forumMine(p.handle) ? `<span onclick="forumDelete('post',${p.id})">Delete</span>` : ""}</div>
       </div></article>`).join("")}</div>${reply}`;
 }
@@ -3867,19 +4078,30 @@ function forumErr(e){ return /rate_limited/.test(e.message || "") ? "You're post
 async function forumNewThread(topicId){
   const a = forumNeedMember(); if (!a) return;
   const title = document.getElementById("fm-title").value.trim().slice(0, 120);
-  const body = document.getElementById("fm-body").value.trim().slice(0, 5000);
+  const body = document.getElementById("fm-body").value.trim().slice(0, 5000) || (BM.count("fm-body") ? "\uD83D\uDCF7" : "");
   if (!title || !body) { alert("Add a title and some text."); return; }
-  const { data, error } = await sb.from("forum_threads").insert({ topic_id: topicId, title, body, ...a }).select("id").single();
-  if (error) { alert("Could not post: " + forumErr(error)); return; }
-  forumGo("thread", data.id);
+  if (!BM.lock("fm-body")) return;
+  try {
+    let images;
+    try { images = await BM.urls("fm-body"); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    const { data, error } = await sb.from("forum_threads").insert({ topic_id: topicId, title, body, images, ...a }).select("id").single();
+    if (error) { alert("Could not post: " + forumErr(error)); return; }
+    BM.clear("fm-body");
+    forumGo("thread", data.id);
+  } finally { BM.unlock("fm-body"); }
 }
 async function forumReply(threadId){
   const a = forumNeedMember(); if (!a) return;
   const el = document.getElementById("fm-reply");
-  const body = el.value.trim().slice(0, 5000); if (!body) return;
-  const { error } = await sb.from("forum_posts").insert({ thread_id: threadId, body, ...a });
-  if (error) { alert("Could not reply: " + forumErr(error)); return; }
-  el.value = ""; renderForum();
+  const body = el.value.trim().slice(0, 5000) || (BM.count("fm-reply") ? "\uD83D\uDCF7" : ""); if (!body) return;
+  if (!BM.lock("fm-reply")) return;
+  try {
+    let images;
+    try { images = await BM.urls("fm-reply"); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    const { error } = await sb.from("forum_posts").insert({ thread_id: threadId, body, images, ...a });
+    if (error) { alert("Could not reply: " + forumErr(error)); return; }
+    el.value = ""; BM.clear("fm-reply"); renderForum();
+  } finally { BM.unlock("fm-reply"); }
 }
 async function forumToggleHeart(el){
   if (!sb || !currentSession) { alert("Log in to heart posts."); openAuth(); return; }
@@ -3910,25 +4132,67 @@ async function forumMod(id, field, val){
 }
 async function forumDelete(kind, id){
   if (!confirm(kind === "thread" ? "Delete this thread and all its replies?" : "Delete this reply?")) return;
+  let gone = [];
+  try {
+    if (kind === "thread") {
+      const a = await sb.from("forum_threads").select("images").eq("id", id).maybeSingle();
+      const b = await sb.from("forum_posts").select("images").eq("thread_id", id);
+      gone = [].concat((a.data && a.data.images) || [], ...((b.data || []).map(r => r.images || [])));
+    } else {
+      const a = await sb.from("forum_posts").select("images").eq("id", id).maybeSingle();
+      gone = (a.data && a.data.images) || [];
+    }
+  } catch {}
   const { data, error } = await sb.from(kind === "thread" ? "forum_threads" : "forum_posts").delete().eq("id", id).select("id");
   if (error || !data || !data.length) { alert("Could not delete" + (error ? ": " + error.message : ".")); return; }
+  BM.purge(gone);
   if (kind === "thread") forumGo("topic", FORUM.threadTopic);
   else renderForum();
 }
+function forumEditOpen(kind, row){
+  const host = kind === "thread" ? document.querySelector(".fm-op .fm-pbody") : document.querySelector("#fm-p-" + row.id + " .fm-pbody");
+  if (!host || host.querySelector(".fm-edit")) return;
+  const key = "fe-" + kind + "-" + row.id;
+  host.classList.add("fm-editing");
+  const box = document.createElement("div"); box.className = "fm-edit";
+  box.innerHTML = (kind === "thread" ? `<input id="${key}-title" maxlength="120" placeholder="Thread title" autocomplete="off">` : "") +
+    `<textarea id="${key}" class="reply-box" data-bm maxlength="5000" rows="4" placeholder="Edit your text"></textarea>${BM.strip(key)}
+     <div class="fm-row">${BM.tools(key)}${fmtButtons(key)}<button type="button" class="fm-ghost" onclick="renderForum()">Cancel</button><button type="button" class="fm-btn" onclick="forumEditSave('${kind}',${row.id})">Save</button></div>`;
+  host.appendChild(box);
+  if (kind === "thread") document.getElementById(key + "-title").value = row.title || "";
+  const ta = document.getElementById(key); ta.value = row.body || ""; BM.growAll(box); BM.setExisting(key, row.images || []);
+  ta.focus();
+}
 async function forumEditThread(id){
   if (!forumMe()) return;
-  const { data: th } = await sb.from("forum_threads").select("title,body").eq("id", id).maybeSingle(); if (!th) return;
-  const title = prompt("Title (max 120):", th.title); if (title === null) return;
-  const body = prompt("Text (max 5000):", th.body); if (body === null) return;
-  const { error } = await sb.from("forum_threads").update({ title: title.trim().slice(0, 120), body: body.trim().slice(0, 5000) }).eq("id", id);
-  if (error) alert("Could not save: " + error.message); renderForum();
+  const { data: th } = await sb.from("forum_threads").select("id,title,body,images").eq("id", id).maybeSingle(); if (!th) return;
+  forumEditOpen("thread", th);
 }
 async function forumEditPost(id){
   if (!forumMe()) return;
-  const { data: p } = await sb.from("forum_posts").select("body").eq("id", id).maybeSingle(); if (!p) return;
-  const body = prompt("Edit reply (max 5000):", p.body); if (body === null) return;
-  const { error } = await sb.from("forum_posts").update({ body: body.trim().slice(0, 5000) }).eq("id", id);
-  if (error) alert("Could not save: " + error.message); renderForum();
+  const { data: p } = await sb.from("forum_posts").select("id,body,images").eq("id", id).maybeSingle(); if (!p) return;
+  forumEditOpen("post", p);
+}
+async function forumEditSave(kind, id){
+  const key = "fe-" + kind + "-" + id;
+  const ta = document.getElementById(key); if (!ta || !BM.lock(key)) return;
+  try {
+    const tbl = kind === "thread" ? "forum_threads" : "forum_posts";
+    const { data: old } = await sb.from(tbl).select("images").eq("id", id).maybeSingle();
+    const body = ta.value.trim().slice(0, 5000) || (BM.count(key) ? "\uD83D\uDCF7" : "");
+    const upd = { body };
+    if (kind === "thread") {
+      upd.title = document.getElementById(key + "-title").value.trim().slice(0, 120);
+      if (!upd.title || !body) { alert("Add a title and some text."); return; }
+    } else if (!body) { alert("Add some text or a picture."); return; }
+    let images;
+    try { images = await BM.urls(key); } catch(e){ alert(e.message || "Could not upload the picture."); return; }
+    upd.images = images;
+    const { error } = await sb.from(tbl).update(upd).eq("id", id);
+    if (error) { alert("Could not save: " + error.message); return; }
+    BM.purge(((old && old.images) || []).filter(u => images.indexOf(u) < 0));
+    BM.clear(key); renderForum();
+  } finally { BM.unlock(key); }
 }
 async function forumNewSubtopic(parentId){
   const me = forumAuthor(); if (!me) { openAuth(); return; }
