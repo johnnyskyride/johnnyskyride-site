@@ -2,8 +2,9 @@
    Fly a drawn white sunglasses rabbit through gaps in the waveform bars. Tap / click / Space / Up to flap, Esc or x to close.
    Vanilla JS + canvas, no libraries, loaded on first use (see "Name tile game" in index.html).
    Every 10 points is a new level (faster, narrower gaps, tighter spacing; see levelAt/ramp below).
-   Your best score stays in this browser's localStorage ("jsr-name-game-best"). The public Top 10 lives in Supabase
-   (table game_scores, written only through the submit_game_score RPC); if it can't be reached the board just stays hidden. */
+   Your own best stays in this browser's localStorage ("jsr-name-game-best"). The BEST line at the top shows the #1
+   Top 10 score (and the holder's name when it fits); if the board is empty or can't be reached it falls back to your own best.
+   The public Top 10 lives in Supabase (table game_scores, written only through the submit_game_score RPC). */
 (function () {
   "use strict";
   if (window.JSRNameGame) return;
@@ -17,7 +18,7 @@
   var mode = "ready", score = 0, best = 0, y = H / 2, vy = 0, bars = [], nextX = 0, t = 0, shake = 0;
   var ear = 0, earV = 0;                // spring for the ear-flap animation (does not affect the hitbox)
   var spd = SPEED, flash = 0, flashLv = 1, barN = 0;   // current scroll speed, "Level N" flash timer, bars made this run
-  var board = null, boardReq = 0, runId = 0, pending = false, submitted = false, lastId = null;
+  var board = null, boardReq = 0, runId = 0, pending = false, submitted = false, lastId = null, recordRun = false;
   var form, nameIn, saveBtn, skipBtn, errEl;
 
   // ---- difficulty ramp: level 1 is the original game; each level after it is a bit harder, with caps (reached at level 8)
@@ -103,6 +104,12 @@
     }, function () { if (req === boardReq) board = null; });
   }
   function qualifies(s) { return s > 0 && board !== null && (board.length < 10 || s > board[board.length - 1].score); }
+  function topEntry() { return (board && board.length) ? board[0] : null; }
+  // BEST shows the #1 leaderboard score, or the local best if the board is empty or the fetch failed.
+  // Mid-run (and on game over) it ticks up to the current score once the player has beaten that mark.
+  function recordBar() { var top = topEntry(); return top ? top.score : best; }
+  function shownBest() { var bar = recordBar(); return score > bar ? score : bar; }
+  function shownBestName() { var top = topEntry(); return (top && score <= top.score) ? String(top.name || "") : ""; }
   function memberName() {
     try { var u = typeof currentUser === "function" ? currentUser() : null; if (u && u.name) return String(u.name); } catch (e) {}
     return "";
@@ -139,7 +146,7 @@
 
   function reset() {
     mode = "ready"; score = 0; y = H / 2; vy = 0; bars = []; nextX = W + 60; t = 0; shake = 0;
-    ear = 0; earV = 0; spd = SPEED; flash = 0; barN = 0; runId++; submitted = false; lastId = null; hideForm();
+    ear = 0; earV = 0; spd = SPEED; flash = 0; barN = 0; runId++; submitted = false; lastId = null; recordRun = false; hideForm();
   }
 
   function flap() {
@@ -191,6 +198,7 @@
 
   function die() {
     mode = "over"; t = 0; shake = 1; vy = -160;
+    recordRun = score > recordBar();
     if (score > best) { best = score; saveBest(best); }
     var id = runId, s = score; submitted = false; pending = false;
     fetchBoard().then(function () {
@@ -411,16 +419,33 @@
     ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 6;
     ctx.fillText(String(score), W / 2, 62);
     ctx.shadowBlur = 0;
-    ctx.font = "700 13px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#a8aeb5";
-    ctx.fillText("BEST " + best, W / 2, 84);
+    drawBestLine();
     ctx.fillStyle = "#7fb8f5"; ctx.fillText("LEVEL " + (mode === "ready" ? 1 : levelAt(score)), W / 2, 101);
     if (mode === "play" && flash > 0) levelFlash();
     if (mode === "ready") { msg("Tap or press Space", "to fly the rabbit through the bars"); drawBoard(); }
     if (mode === "over") {
-      msg("Game over  \u00b7  " + score, pending ? "Top 10 score! Add your name" : (score >= best && score > 0 ? "New best! " : "") + "Tap to try again");
+      msg("Game over  \u00b7  " + score, pending ? "Top 10 score! Add your name" : (recordRun ? "New best! " : "") + "Tap to try again");
       drawBoard();
     }
     ctx.restore();
+  }
+
+  function drawBestLine() {       // "BEST 42 · Johnny" when the board has a #1; otherwise the local best, no name
+    var label = "BEST " + shownBest(), who = shownBestName();
+    ctx.textAlign = "center"; ctx.fillStyle = "#a8aeb5";
+    ctx.font = "700 13px ui-monospace, Menlo, Consolas, monospace";
+    if (!who) { ctx.fillText(label, W / 2, 84); return; }
+    var mid = " \u00b7 ";
+    ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+    var wName = ctx.measureText(mid + who).width;
+    ctx.font = "700 13px ui-monospace, Menlo, Consolas, monospace";
+    var wLabel = ctx.measureText(label).width;
+    if (wLabel + wName > W - 48) { ctx.fillText(label, W / 2, 84); return; }  // drop the name if it would be cramped
+    var x = (W - (wLabel + wName)) / 2;
+    ctx.textAlign = "left";
+    ctx.fillText(label, x, 84);
+    ctx.font = "12px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#9aa1a8";
+    ctx.fillText(mid + who, x + wLabel, 84);
   }
 
   function msg(a, b) {            // the message card sits near the top so the Top 10 fits underneath
@@ -509,6 +534,6 @@
 
   window.JSRNameGame = {
     open: openGame, close: close,
-    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, level: levelAt(score), flash: flash, speed: spd, boardRows: board === null ? null : board.length, form: !!(form && form.classList.contains("on")), y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
+    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, shownBest: shownBest(), bestName: shownBestName(), recordRun: recordRun, level: levelAt(score), flash: flash, speed: spd, boardRows: board === null ? null : board.length, form: !!(form && form.classList.contains("on")), y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
   };
 })();
