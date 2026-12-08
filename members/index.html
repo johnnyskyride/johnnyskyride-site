@@ -661,6 +661,7 @@
   .mini iframe { flex: 1; height: 80px; border: 0; border-radius: 8px; }
   .mini .x { background: none; border: 0; color: #71767b; font-size: 20px; cursor: pointer; padding: 8px; }
   body.playing { padding-bottom: 96px; }
+  #sub-solo .song[data-album], #sub-band .song[data-album] { display:none !important; }   /* artist tabs hold singles only; albums live in #sub-albums */
   .song[data-album] img.cov { width:min(360px,100%); }
   .song[data-album] .al-note { color:#a8adb2; margin:8px 0; line-height:1.45; }
   .song[data-album] .al-sub { color:#71767b; font-size:13px; margin:10px 0 0; }
@@ -1113,7 +1114,7 @@ no one × nothing × nuh uh</div>
           <a href="https://buy.stripe.com/bJedRbals6xq6OC2qU4ow05" target="_blank" style="background:#635bff;color:#fff;padding:6px 12px;border-radius:999px;font-weight:800;text-decoration:none;margin-left:8px">Buy $2</a>
         </div>
       </div></div>
-      <div id="sub-albums" style="display:none"><div class="song" id="song-white-devil-days-album" data-released="2026-12-08T00:00:00-06:00" data-featured="1" data-album="14" data-tilesub="album · 14 tracks">
+      <div id="sub-albums" style="display:none"><!-- jsr:rel:albums (written by tools/build-pages.py) --><!-- /jsr:rel:albums --><div class="song" id="song-white-devil-days-album" data-released="2026-12-08T00:00:00-06:00" data-featured="1" data-album="14" data-tilesub="album · 14 tracks">
         <div style="color:#71767b;font-size:13px">Johnny Skyride · album · 14 tracks · 55:52 · remastered · 2026</div>
         <h2>White Devil Days (Album)</h2>
         <img loading="lazy" decoding="async" class="cov" src="/assets/cover-white-devil-days-album.jpg" width="1280" height="1280" alt="White Devil Days album cover: a knight in armor and a purple and red beanie on a galloping white-grey horse, holding a sword and a tattered burlap banner with a green dragon">
@@ -3131,6 +3132,8 @@ document.querySelectorAll(".subtabs button").forEach(b => b.addEventListener("cl
 // The DB only returns a release row, and storage only signs its cover/preview, once release_at has passed
 // (RLS), so nothing about an unreleased single is in this page or readable before its time.
 let RELEASES_SHOWN = "", RELEASES_READY = false;
+// Which Music tab a release row belongs to: a row with data.kind === "album" goes ONLY in the Albums tab; the two artist tabs hold singles only.
+const relSub = r => (r.data || {}).kind === "album" ? "albums" : r.section === "band" ? "band" : "solo";
 async function loadReleases(){
   if (!sb) return;
   const { data, error } = await sb.from("releases").select("slug,release_at,section,data").order("release_at", { ascending: false });
@@ -3151,17 +3154,17 @@ async function loadReleases(){
   RELEASES_SHOWN = key;
   renderReleases(live, p => signed[p] || "");
   decorateSongs();
-  HOME_RELEASES = live.map(r => ({ kind: "Music", date: r.release_at, title: (r.data || {}).title, img: signed[(r.data || {}).cover] || "", key: "releases:" + (r.data || {}).cover, sub: r.section === "band" ? "Johnny & The Bots" : "solo - single", featured: !!(r.data || {}).featured, go: () => openSong("song-" + r.slug, r.section === "band" ? "band" : "solo"), href: "/music/" + r.slug + "/" }));
+  HOME_RELEASES = live.map(r => ({ kind: "Music", date: r.release_at, title: (r.data || {}).title, img: signed[(r.data || {}).cover] || "", key: "releases:" + (r.data || {}).cover, sub: relSub(r) === "albums" ? "album" : r.section === "band" ? "Johnny & The Bots" : "solo - single", featured: !!(r.data || {}).featured, go: () => openSong("song-" + r.slug, relSub(r)), href: "/music/" + r.slug + "/" }));
   RELEASES_READY = true;
   renderHome();
   const sc = document.getElementById("solo-count");   // 4 original singles plus every solo release that is live
-  if (sc) sc.textContent = 4 + live.filter(r => r.section !== "band").length;
+  if (sc) sc.textContent = 4 + live.filter(r => relSub(r) === "solo").length;
   const bc = document.getElementById("band-count");   // 2 original band singles (Under Hoof, Waste Bin) plus every band release that is live
-  if (bc) bc.textContent = 2 + live.filter(r => r.section === "band").length;
+  if (bc) bc.textContent = 2 + live.filter(r => relSub(r) === "band").length;
 }
 function renderReleases(rows, urlFor){
   rows.slice().reverse().forEach(r => {        // oldest first, each prepended, so the newest ends on top
-    const d = r.data || {}, id = "song-" + r.slug, sub = r.section === "band" ? "band" : "solo";
+    const d = r.data || {}, id = "song-" + r.slug, sub = relSub(r);
     const ck = "releases:" + d.cover, sized = SIZED[ck];
     const cover = sized ? sizedUrl(ck, 540) : urlFor(d.cover), preview = urlFor(d.preview);
     const play = d.spotify ? JSON.stringify(d.spotify) : JSON.stringify(preview ? "local:" + preview : "");
@@ -3182,7 +3185,7 @@ function renderReleases(rows, urlFor){
     const side = document.querySelector('aside.right .card a.track[data-release="' + r.slug + '"]');
     const sideHtml = `<a class="track" href="#" data-release="${escapeHtml(r.slug)}" onclick='${play !== '""' ? `playTrack(${escapeHtml(JSON.stringify(d.title))}, ${escapeHtml(play)}, null);` : ""}openSong(${escapeHtml(JSON.stringify(id))}, "${sub}");return false;'>
         <img loading="lazy" decoding="async" src="${escapeHtml(sized ? sizedUrl(ck, 160) : cover)}" width="48" height="48" alt="">
-        <div><div class="t">${escapeHtml(d.title)}</div><div class="s">${sub === "band" ? "Johnny & The Bots" : "solo - single"}</div></div>
+        <div><div class="t">${escapeHtml(d.title)}</div><div class="s">${sub === "band" ? "Johnny & The Bots" : sub === "albums" ? "album" : "solo - single"}</div></div>
       </a>`;
     if (side) side.outerHTML = sideHtml;
     else document.querySelector("aside.right .card h3")?.insertAdjacentHTML("afterend", sideHtml);

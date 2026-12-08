@@ -121,6 +121,9 @@ def static_songs(src):
                     "featured": "data-featured" in s.group(2),                      # pinned to the Home Featured tile
                     "album": (re.search(r'data-album="(\d+)"', s.group(2)) or [None, None])[1],   # track count: an album card, not a single
                     "tilesub": (re.search(r'data-tilesub="([^"]*)"', s.group(2)) or [None, None])[1]})
+    for x in out:   # artist tabs are singles only; albums only in the Albums tab
+        if bool(x.get("album")) != (x["sub"] == "albums"):
+            sys.exit(f"song-{x['slug']}: album cards (data-album) must be in #sub-albums, and #sub-albums holds only album cards")
     return out
 
 def live_releases(src):
@@ -138,7 +141,7 @@ def live_releases(src):
         except Exception: continue
         d = r.get("data") or {}
         if at > now or not d.get("title") or not re.fullmatch(r"[a-z0-9-]+", r.get("slug") or ""): continue
-        out.append({"slug": r["slug"], "title": d["title"], "sub": "band" if r.get("section") == "band" else "solo",
+        out.append({"slug": r["slug"], "title": d["title"], "sub": "albums" if d.get("kind") == "album" else "band" if r.get("section") == "band" else "solo",   # data.kind "album" -> Albums tab only
                     "cover_path": d.get("cover"), "date": r["release_at"], "price": d.get("price") or "$2",
                     "featured": bool(d.get("featured")), "data": d})
     return out
@@ -285,7 +288,7 @@ def release_cards(src, live, man):
     the version with the working Play button, so the songs below no longer jump down after load. Songs that
     aren't live are never written (live_releases() only returns rows anon can read, with release_at passed)."""
     if live is None: return src   # Supabase unreachable: leave what's there
-    cards = {"solo": [], "band": []}; side = []
+    cards = {"solo": [], "band": [], "albums": []}; side = []
     for x in live:   # newest first, like the page ends up
         d = x.get("data") or {}; sid = "song-" + x["slug"]; sub = x["sub"]
         key = "releases:" + (d.get("cover") or ""); e = man.get(key)
@@ -311,7 +314,7 @@ def release_cards(src, live, man):
             f'          {buy}</div>',
             '      </div>']))
         thumb = f"{e['b']}-{e['w'][0]}.webp" if e else ""
-        artist = "Johnny &amp; The Bots" if sub == "band" else "solo - single"
+        artist = "Johnny &amp; The Bots" if sub == "band" else "album" if sub == "albums" else "solo - single"
         side.append("\n".join([
             f'<a class="track" href="/music/{esc(x["slug"])}/" data-release="{esc(x["slug"])}" data-built="1">',
             f'        <img loading="lazy" decoding="async" src="{esc(thumb)}" width="48" height="48" alt="">',
@@ -325,6 +328,7 @@ def release_cards(src, live, man):
         return src.replace(anchor, anchor + block, 1)
     src = put(src, '<div id="sub-solo">', "solo", "".join(cards["solo"]))
     src = put(src, '<div id="sub-band" style="display:none">', "band", "".join(cards["band"]))
+    src = put(src, '<div id="sub-albums" style="display:none">', "albums", "".join(cards["albums"]))
     src = put(src, '<h3>Music</h3>', "side", "\n      " + "\n      ".join(side) if side else "")
     src = re.sub(r'<b id="solo-count">\d+</b>', f'<b id="solo-count">{4 + len(cards["solo"])}</b>', src, count=1)
     src = re.sub(r'<b id="band-count">\d+</b>', f'<b id="band-count">{2 + len(cards["band"])}</b>', src, count=1)
