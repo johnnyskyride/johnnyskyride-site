@@ -114,7 +114,7 @@ def static_songs(src):
         if "data-built" in s.group(2): continue   # a timed release written in by release_cards(), not a hand-added single
         h2 = re.search(r"<h2>(.*?)</h2>", s.group(3)); cov = re.search(r'class="cov" src="([^"]+)"', s.group(3))
         if not h2: continue
-        rel = re.search(r'data-released="(\d{4}-\d{2}-\d{2})"', s.group(2))
+        rel = re.search(r'data-released="(\d{4}-\d{2}-\d{2}(?:T[0-9:+\-]+)?)"', s.group(2))
         out.append({"slug": s.group(1), "title": html.unescape(h2.group(1)), "sub": "band" if 0 <= band_at < s.start() else "solo",
                     "cover_file": os.path.join(ROOT, cov.group(1).lstrip("/")) if cov else None, "cover_src": cov.group(1) if cov else None,
                     "date": "", "released": rel.group(1) if rel else None,
@@ -336,7 +336,7 @@ def home_tiles(src, songs_static, live, man):
     index.html), so the first paint already shows the right item and image with no JS swap.
     Music tile = most recent visible Music item that is not the Featured one."""
     cands = []
-    day = lambda d: d + "T12:00:00-06:00"
+    day = lambda d: d if "T" in d else d + "T12:00:00-06:00"   # a full timestamp (e.g. an album card) is used as written
     def ts(d):
         try: return datetime.datetime.fromisoformat(d.replace("Z", "+00:00")).timestamp()
         except Exception: return None
