@@ -292,6 +292,11 @@
     white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; -webkit-tap-highlight-color: transparent; cursor: text; font-family: monospace;
   }
   .compose #composer[contenteditable]:empty::before { content: attr(data-placeholder); color: #757575; pointer-events: none; }
+  /* Android phones: reply / comment boxes (data-bm) swapped for a plain-text contenteditable, same look as the textarea */
+  div.kg-ce.reply-box { display: inline-block; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; cursor: text; -webkit-tap-highlight-color: transparent; max-height: 400px; }
+  @media (max-width: 700px) { div.kg-ce.reply-box { max-height: 50vh; max-height: 50dvh; } }
+  div.kg-ce.reply-box:empty::before { content: attr(data-placeholder); color: #757575; pointer-events: none; }
+  div.kg-ce.bm-drop { outline: 2px dashed var(--accent, #1d9bf0); outline-offset: 2px; }
   .pm-wrap { position: relative; display: inline-block; max-width: 100%; }
   .pm-wrap .pm-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; font-size: 14px; line-height: 28px; cursor: pointer; }
   .compose-bar { display: flex; justify-content: flex-end; padding: 0 16px 12px; border-bottom: 1px solid var(--border); }
@@ -1908,12 +1913,24 @@ function previewMedia(input){
   if (f.size > 50*1024*1024) { alert("Max 50MB per file. A few-minute video fits if it is under that."); return; }
   attachPostMedia(f);
 }
-// ---- Post composer media: the "＋ Photo / Video" picker, plus GIFs/pictures that arrive without it ----
-// Android keyboards (Gboard, Samsung) insert a GIF as a file; iPhone keyboards copy it, and you paste. Both
-// (and desktop paste / drag-drop) end up in attachPostMedia(), the same single-attachment path the picker uses:
-// the original file is uploaded untouched (a GIF stays an animated GIF) to the "media" bucket in publish().
+// ---- Keyboard / paste / drop GIFs into the post box and the reply & comment boxes (no extra button) ----
+// Android keyboards (Gboard, Samsung) only hand a GIF to an editable page element (contenteditable), never to a <textarea>
+// (the keyboard says "Can't enter this content here"). So on Android every one of these boxes is swapped for a plain-text
+// contenteditable that looks the same and answers to .value / selectionStart / selectionEnd / setSelectionRange / maxLength
+// like a textarea. iPhone and desktop keep their textareas: there a GIF arrives by paste (iPhone keyboard GIFs are copied).
+const KG_SEL = 'textarea#composer, div#composer[contenteditable], textarea[data-bm], div[data-bm][contenteditable]';
 const POST_PIC_MAX = 8 * 1024 * 1024;
 const POST_PIC_EXT = { "image/gif": "gif", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+function kgIsAndroid(){
+  const ua = navigator.userAgent || "";
+  if (/Android/i.test(ua) || /SamsungBrowser/i.test(ua)) return true;
+  try { const p = navigator.userAgentData && navigator.userAgentData.platform; if (p && /Android/i.test(p)) return true; } catch (e) {}
+  // Android "Desktop site" mode hides "Android" in the UA (it says Linux): a touch screen with a coarse pointer gives it away
+  try {
+    if (/Linux/i.test(ua) && !/CrOS/i.test(ua) && navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches) return true;
+  } catch (e) {}
+  return false;
+}
 async function sniffImageType(f){
   try {
     const h = new Uint8Array(await f.slice(0, 12).arrayBuffer()), t = String.fromCharCode.apply(null, h);
@@ -1924,6 +1941,142 @@ async function sniffImageType(f){
   } catch (e) {}
   return "";
 }
+// ---- reading a plain-text contenteditable the way a textarea reports its value ----
+// Chrome keeps one extra "\n" text node after a line break at the very end (so the caret can sit on the empty last line),
+// and a <br> placeholder at the end. Neither is part of the text.
+function kgKids(d){ return [...d.childNodes]; }
+function kgNodeText(n, isLast){ if (n.nodeType === 3) return n.data; if (n.nodeName === "BR") return isLast ? "" : "\n"; return n.textContent; }
+function kgRead(d){
+  const kids = kgKids(d); let out = "";
+  kids.forEach((n, i) => {
+    if (n.nodeName === "DIV" || n.nodeName === "P") { if (out && !out.endsWith("\n")) out += "\n"; out += kgRead(n); }
+    else out += kgNodeText(n, i === kids.length - 1);
+  });
+  const last = kids[kids.length - 1];
+  if (out.endsWith("\n") && last && last.nodeType === 3 && last.data === "\n") out = out.slice(0, -1);
+  return out;
+}
+function kgRawLen(d){ const q = document.createRange(); q.selectNodeContents(d); return q.toString().length; }
+function kgSentinel(d){ return kgRawLen(d) > kgRead(d).length; }
+function kgToRaw(d, off){ const full = kgRawLen(d), logical = kgRead(d).length; off = Math.max(0, off | 0); return (full > logical && off >= logical) ? full - (logical - off) : Math.min(off, full); }
+function kgToLogical(d, raw){ const full = kgRawLen(d), logical = kgRead(d).length; return (full > logical && raw > logical) ? raw - (full - logical) : raw; }
+function kgDomPoint(d, raw){
+  const kids = kgKids(d); let acc = 0;
+  for (let i = 0; i < kids.length; i++) {
+    const n = kids[i];
+    if (n.nodeType === 3) { if (raw <= acc + n.data.length) return [n, raw - acc]; acc += n.data.length; }
+    else { const L = kgNodeText(n, i === kids.length - 1).length; if (raw <= acc + L) return [d, i + (raw > acc ? 1 : 0)]; acc += L; }
+  }
+  return [d, kids.length];
+}
+function kgOffsets(d){
+  const s = getSelection();
+  if (!s.rangeCount || !d.contains(s.anchorNode)) { const L = kgRead(d).length; return [L, L]; }
+  const r = s.getRangeAt(0);
+  const pos = (node, off) => { const q = document.createRange(); q.selectNodeContents(d); try { q.setEnd(node, off); } catch (e) { return 0; } return q.toString().length; };
+  return [kgToLogical(d, pos(r.startContainer, r.startOffset)), kgToLogical(d, pos(r.endContainer, r.endOffset))];
+}
+function kgSetSel(d, a, b){
+  const pa = kgDomPoint(d, kgToRaw(d, a)), pb = kgDomPoint(d, kgToRaw(d, b));
+  try {
+    const r = document.createRange(); r.setStart(pa[0], pa[1]); r.setEnd(pb[0], pb[1]);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  } catch (e) {}
+}
+function kgClip(s, n){ s = s.slice(0, Math.max(0, n)); const c = s.charCodeAt(s.length - 1); return (c >= 0xD800 && c <= 0xDBFF) ? s.slice(0, -1) : s; }
+// swap one textarea for a plain-text contenteditable (returns the element that is in the page afterwards)
+function kgSwap(ta){
+  if (!ta || ta.tagName !== "TEXTAREA" || ta._kgDone) return ta;
+  ta._kgDone = true;
+  const d = document.createElement("div");
+  d.contentEditable = "plaintext-only";
+  if (d.contentEditable !== "plaintext-only") return ta;
+  [...ta.attributes].forEach(a => { if (a.name !== "rows" && a.name !== "cols") d.setAttribute(a.name, a.value); });
+  d.setAttribute("role", "textbox"); d.setAttribute("aria-multiline", "true");
+  d.setAttribute("data-placeholder", ta.getAttribute("placeholder") || "");
+  if (ta.id === "composer") { d.setAttribute("aria-label", "What is happening?!"); d.setAttribute("enterkeyhint", "enter"); }
+  d.classList.add("kg-ce");
+  Object.defineProperty(d, "value", { configurable: true, get(){ return kgRead(d); }, set(v){ d.textContent = v == null ? "" : String(v); } });
+  Object.defineProperty(d, "selectionStart", { configurable: true, get(){ return kgOffsets(d)[0]; } });
+  Object.defineProperty(d, "selectionEnd", { configurable: true, get(){ return kgOffsets(d)[1]; } });
+  Object.defineProperty(d, "maxLength", { configurable: true, get(){ const n = parseInt(d.getAttribute("maxlength"), 10); return n > 0 ? n : -1; } });
+  d.setSelectionRange = (a, b) => kgSetSel(d, a, b);
+  // character cap, like maxlength on a textarea
+  const max = parseInt(ta.getAttribute("maxlength"), 10);
+  if (max > 0) {
+    d.addEventListener("beforeinput", e => {
+      const ins = { insertText: e.data || "", insertLineBreak: "\n", insertParagraph: "\n", insertReplacementText: e.data || "" }[e.inputType];
+      if (ins === undefined) return;
+      const o = kgOffsets(d), room = max - (kgRead(d).length - Math.max(0, o[1] - o[0]));
+      if (ins.length > room) {
+        e.preventDefault();
+        const part = kgClip(ins, room);
+        if (part && e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") document.execCommand("insertText", false, part);
+      }
+    });
+  }
+  d.addEventListener("paste", e => {          // pasted text: trim to the cap like a textarea does
+    if (!(max > 0) || kgHasImage(e.clipboardData)) return;
+    const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt) return;
+    const o = kgOffsets(d), room = max - (kgRead(d).length - Math.max(0, o[1] - o[0]));
+    if (txt.length > room) { e.preventDefault(); const part = kgClip(txt, room); if (part) document.execCommand("insertText", false, part); }
+  });
+  // Chrome leaves a stray <br> after the text is deleted; clear it so the placeholder comes back
+  d.addEventListener("input", () => { if (!d.textContent && d.firstChild) d.textContent = ""; });
+  ta.replaceWith(d);
+  return d;
+}
+function kgUpgrade(root){
+  if (!kgIsAndroid()) return;
+  const scope = root && root.querySelectorAll ? root : document;
+  const list = [...scope.querySelectorAll("textarea#composer, textarea[data-bm]")];
+  if (root && root.matches && root.matches("textarea#composer, textarea[data-bm]")) list.push(root);
+  list.forEach(kgSwap);
+}
+// Reply boxes are created by scripts (feed, forum, reply-to-comment) and one is focused right away, so the swap must happen
+// inside the insertion itself, before anything can focus it. Watch the DOM-building calls the page uses.
+(function kgHookDom(){
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+  if (desc && desc.set) Object.defineProperty(Element.prototype, "innerHTML", { configurable: true, enumerable: desc.enumerable, get(){ return desc.get.call(this); }, set(v){ desc.set.call(this, v); try { kgUpgrade(this); } catch (e) {} } });
+  const iah = Element.prototype.insertAdjacentHTML;
+  Element.prototype.insertAdjacentHTML = function(pos, html){ iah.call(this, pos, html); try { kgUpgrade(this); } catch (e) {} };
+  const ac = Node.prototype.appendChild;
+  Node.prototype.appendChild = function(n){ const r = ac.call(this, n); try { kgUpgrade(n); } catch (e) {} return r; };
+})();
+kgUpgrade(document);
+
+// ---- pictures that arrive without the picture button ----
+function kgFiles(dt){
+  if (!dt) return [];
+  let fs = Array.prototype.slice.call(dt.files || []);
+  if (!fs.length && dt.items) fs = Array.prototype.filter.call(dt.items, i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+  return fs;
+}
+function kgHasImage(dt){ return kgFiles(dt).some(f => /^image\//.test(f.type) || !f.type); }
+function pickPostImage(dt){ return kgFiles(dt).find(f => /^image\//.test(f.type) || !f.type) || null; }
+// a pasted link to a GIF file (or a giphy.com/gifs/... page) also becomes an attachment, if the site allows it to be fetched
+function gifUrlOf(t){
+  t = (t || "").trim(); if (!/^https:\/\/\S+$/.test(t)) return "";
+  let u; try { u = new URL(t); } catch (e) { return ""; }
+  if (/\.gif$/i.test(u.pathname)) return t;
+  const g = /^(?:www\.)?giphy\.com$/i.test(u.hostname) && /^\/gifs\/(?:[^/]*-)?([A-Za-z0-9]+)\/?$/.exec(u.pathname);
+  return g ? "https://i.giphy.com/media/" + g[1] + "/giphy.gif" : "";
+}
+async function kgFetchGif(url, max){
+  try {
+    const res = await fetch(url, { mode: "cors" }); if (!res.ok) return null;
+    const b = await res.blob();
+    if (b.size > max) { showToast("That GIF is over " + Math.round(max / 1048576) + " MB. Try a smaller one."); return "toobig"; }
+    if (await sniffImageType(b) !== "image/gif") return null;
+    return new File([b], "pasted.gif", { type: "image/gif" });
+  } catch (e) { return null; }   // the link just stays as text
+}
+function kgRemoveText(box, pasted){
+  const t = box.value, i = t.indexOf(pasted);
+  if (i >= 0) box.value = (t.slice(0, i) + t.slice(i + pasted.length)).replace(/^\s+$/, "");
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+// main post box: same single attachment as the "＋ Photo / Video" button (original file, untouched, uploaded in publish())
 function renderPostMediaPreview(){
   const box = document.getElementById("media-preview"); if (!box) return;
   if (!pendingMedia) { box.innerHTML = ""; return; }
@@ -1947,69 +2100,49 @@ async function attachPostMedia(f){
   r.onload = () => { pendingMedia = { data: r.result, type, file: f, ext }; renderPostMediaPreview(); refreshSend(); };
   r.readAsDataURL(f);
 }
-function pickPostImage(dt){
-  if (!dt) return null;
-  let fs = Array.prototype.slice.call(dt.files || []);
-  if (!fs.length && dt.items) fs = Array.prototype.filter.call(dt.items, i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
-  return fs.find(f => /^image\//.test(f.type) || !f.type) || null;
-}
-// a pasted link to a GIF file (or a giphy.com/gifs/... page) also becomes an attachment, if the site allows it to be fetched
-function gifUrlOf(t){
-  t = (t || "").trim(); if (!/^https:\/\/\S+$/.test(t)) return "";
-  let u; try { u = new URL(t); } catch (e) { return ""; }
-  if (/\.gif$/i.test(u.pathname)) return t;
-  const g = /^(?:www\.)?giphy\.com$/i.test(u.hostname) && /^\/gifs\/(?:[^/]*-)?([A-Za-z0-9]+)\/?$/.exec(u.pathname);
-  return g ? "https://i.giphy.com/media/" + g[1] + "/giphy.gif" : "";
-}
-async function attachGifUrl(box, pasted, url){
-  try {
-    const res = await fetch(url, { mode: "cors" }); if (!res.ok) return;
-    const b = await res.blob();
-    if (b.size > POST_PIC_MAX) { showToast("That GIF is over 8 MB. Try a smaller one."); return; }
-    if (await sniffImageType(b) !== "image/gif") return;
-    const t = box.value, i = t.indexOf(pasted);
-    if (i >= 0) box.value = (t.slice(0, i) + t.slice(i + pasted.length)).replace(/^\s+$/, "");
-    await attachPostMedia(new File([b], "pasted.gif", { type: "image/gif" }));
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-  } catch (e) { /* the link just stays as text */ }
-}
-(function initPostComposer(){
-  let box = document.getElementById("composer"); if (!box) return;
-  // Android Chrome / Samsung Internet only hand a keyboard GIF to an editable page element (contenteditable), not to a
-  // <textarea> (the keyboard says "doesn't support GIFs here"). So on Android the textarea is swapped for a plain-text
-  // contenteditable that looks the same and answers to .value / selectionStart / setSelectionRange like a textarea.
-  if (/Android/i.test(navigator.userAgent)) {
-    const d = document.createElement("div");
-    d.contentEditable = "plaintext-only";
-    if (d.contentEditable === "plaintext-only") {
-      d.id = "composer"; d.setAttribute("role", "textbox"); d.setAttribute("aria-multiline", "true");
-      d.setAttribute("aria-label", "What is happening?!"); d.setAttribute("data-placeholder", box.getAttribute("placeholder") || "");
-      d.setAttribute("onkeydown", box.getAttribute("onkeydown") || ""); d.setAttribute("enterkeyhint", "enter");
-      const off = (node, off0) => { const r = document.createRange(); r.selectNodeContents(d); r.setEnd(node, off0); return r.toString().length; };
-      const sel = which => { const s = getSelection(); if (!s.rangeCount || !d.contains(s.anchorNode)) return d.textContent.length; const r = s.getRangeAt(0); return which ? off(r.endContainer, r.endOffset) : off(r.startContainer, r.startOffset); };
-      Object.defineProperty(d, "value", { get(){ return d.textContent; }, set(v){ d.textContent = v == null ? "" : String(v); } });
-      Object.defineProperty(d, "selectionStart", { get(){ return sel(0); } });
-      Object.defineProperty(d, "selectionEnd", { get(){ return sel(1); } });
-      d.setSelectionRange = (a, b2) => {
-        const n = d.firstChild; if (!n) return;
-        const r = document.createRange(), L = n.length; r.setStart(n, Math.min(a, L)); r.setEnd(n, Math.min(b2, L));
-        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-      };
-      // Chrome leaves a stray <br> after the text is deleted; clear it so the placeholder comes back
-      d.addEventListener("input", () => { if (!d.textContent && d.firstChild) d.textContent = ""; });
-      box.replaceWith(d); box = d;
-    }
+// reply / comment boxes: the existing picture attachments (BM): up to 4 pictures, 5 MB each
+async function kgAttachComment(box, files){
+  const out = [];
+  for (const f of files) {
+    let type = /^image\/(gif|png|jpeg|webp)$/.test(f.type) ? f.type : await sniffImageType(f);
+    if (!type) { BM.say("Pictures only (JPG, PNG, WebP, GIF)."); continue; }
+    out.push(f.type === type ? f : new File([f], "keyboard." + POST_PIC_EXT[type], { type }));
   }
-  const take = (e, dt) => { const f = pickPostImage(dt); if (!f) return false; e.preventDefault(); attachPostMedia(f); return true; };
-  box.addEventListener("paste", e => {
-    if (take(e, e.clipboardData)) return;
-    const txt = e.clipboardData && e.clipboardData.getData("text/plain"), u = gifUrlOf(txt);
-    if (u) setTimeout(() => attachGifUrl(box, txt.trim(), u), 0);
-  });
-  box.addEventListener("beforeinput", e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) take(e, e.dataTransfer); });   // Android keyboard GIF/sticker
-  box.addEventListener("dragover", e => { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault(); });
-  box.addEventListener("drop", e => { take(e, e.dataTransfer); });
-})();
+  if (out.length) BM.add(box.id, out);
+}
+async function kgAttachGifLink(box, pasted, url){
+  const post = box.id === "composer";
+  const f = await kgFetchGif(url, post ? POST_PIC_MAX : 5 * 1024 * 1024);
+  if (!f || f === "toobig") return;
+  kgRemoveText(box, pasted);
+  if (post) await attachPostMedia(f); else await kgAttachComment(box, [f]);
+}
+function kgBoxOf(t){ return t && t.closest ? t.closest(KG_SEL) : null; }
+function kgTakeFiles(e, box, dt){
+  const imgs = kgFiles(dt).filter(f => /^image\//.test(f.type) || !f.type);
+  if (!imgs.length) return false;
+  e.preventDefault();
+  if (box.id === "composer") attachPostMedia(imgs[0]); else kgAttachComment(box, imgs);
+  return true;
+}
+document.addEventListener("paste", e => {
+  const box = kgBoxOf(e.target); if (!box || e.defaultPrevented) return;   // BM already took a pasted picture in a textarea
+  if (kgTakeFiles(e, box, e.clipboardData)) return;
+  const txt = e.clipboardData && e.clipboardData.getData("text/plain"), u = gifUrlOf(txt);
+  if (u) setTimeout(() => kgAttachGifLink(box, txt.trim(), u), 0);
+});
+document.addEventListener("beforeinput", e => {   // Android keyboard GIF / sticker
+  const box = kgBoxOf(e.target); if (!box) return;
+  if (e.dataTransfer && kgFiles(e.dataTransfer).length) kgTakeFiles(e, box, e.dataTransfer);
+});
+document.addEventListener("dragover", e => {
+  const box = kgBoxOf(e.target); if (box && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault();
+});
+document.addEventListener("drop", e => {
+  const box = kgBoxOf(e.target); if (!box || e.defaultPrevented) return;
+  if (box.hasAttribute("data-bm")) box.classList.remove("bm-drop");
+  kgTakeFiles(e, box, e.dataTransfer);
+});
 let postLikeBusy = new Set();
 async function toggleLike(id){
   const session = sb ? (await sb.auth.getSession()).data.session : null;
@@ -3783,7 +3916,7 @@ function fmtWrap(ta, mk){
 }
 function fmtBtn(btn, mk){
   const row = btn.closest(".reply-row, .compose-bar, .compose-wrap");
-  const ta = (btn.dataset.for && document.getElementById(btn.dataset.for)) || (row && row.querySelector("textarea"));
+  const ta = (btn.dataset.for && document.getElementById(btn.dataset.for)) || (row && row.querySelector("textarea, div.kg-ce"));
   fmtWrap(ta, mk);
 }
 function fmtButtons(forId){
@@ -3792,7 +3925,7 @@ function fmtButtons(forId){
 }
 document.addEventListener("keydown", e => {
   const t = e.target;
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || !t || (t.tagName !== "TEXTAREA" && t.id !== "composer")) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !t || (t.tagName !== "TEXTAREA" && t.id !== "composer" && !t.classList.contains("kg-ce"))) return;
   if (!(t.id === "composer" || t.id === "repost-quote" || t.classList.contains("reply-box"))) return;
   const k = e.key.toLowerCase();
   if (k === "b" || k === "i") { e.preventDefault(); fmtWrap(t, k === "b" ? "**" : "*"); }
