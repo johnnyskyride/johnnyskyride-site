@@ -297,7 +297,10 @@ def release_cards(src, live, man):
             src540 = next((f"{e['b']}-{w}.webp" for w in e["w"] if w >= 540), f"{e['b']}-{e['w'][-1]}.webp")
             cov = (f'<img loading="lazy" decoding="async" class="cov" src="{esc(src540)}" srcset="{esc(srcset_for(man, key))}" '
                    f'sizes="180px" width="{e["o"][0]}" height="{e["o"][1]}" alt="{esc(d.get("title") or "")}">')
-        play = '<button class="play-btn">Play</button>' if (d.get("spotify") or d.get("preview")) else ""
+        # Play works from the first paint: playTrack() finds the song's 30-second clip in /assets/previews/ from the card's id
+        title_js = esc(json.dumps(d.get("title") or "", ensure_ascii=False)).replace("'", "&#x27;")
+        spot_js = esc(json.dumps(d.get("spotify") or "", ensure_ascii=False)).replace("'", "&#x27;")
+        play = f'''<button class="play-btn" onclick='playTrack({title_js}, {spot_js}, this)'>Play</button>'''
         links = "\n          ".join(f'<a href="{esc(l.get("url", ""))}" target="_blank">{esc(l.get("label", ""))}</a>' for l in d.get("links") or [])
         buy = ""
         if d.get("buy_url"):
@@ -316,7 +319,7 @@ def release_cards(src, live, man):
         thumb = f"{e['b']}-{e['w'][0]}.webp" if e else ""
         artist = "Johnny &amp; The Bots" if sub == "band" else "album" if sub == "albums" else "solo - single"
         side.append("\n".join([
-            f'<a class="track" href="/music/{esc(x["slug"])}/" data-release="{esc(x["slug"])}" data-built="1">',
+            f'<a class="track" href="/music/{esc(x["slug"])}/" data-release="{esc(x["slug"])}" data-built="1" onclick=\'playTrack({title_js}, {spot_js}, this);openSong({json.dumps(sid)}, {json.dumps(sub)});return false;\'>',
             f'        <img loading="lazy" decoding="async" src="{esc(thumb)}" width="48" height="48" alt="">',
             f'        <div><div class="t">{esc(d.get("title") or "")}</div><div class="s">{artist}</div></div>',
             '      </a>']))
