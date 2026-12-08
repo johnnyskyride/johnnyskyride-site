@@ -3080,6 +3080,7 @@ function playTrack(title, albumId, btn){
   const frame = document.getElementById("mini-frame");
   const art = document.getElementById("mini-art");
   document.getElementById("mini-title").textContent = title;
+  const msub = document.getElementById("mini-sub"); if (msub) msub.textContent = (albumId && albumId.startsWith("local:")) ? "30-second preview" : "Spotify";
   if (albumId && albumId.startsWith("track:")) {
     const tid = albumId.slice(6);
     const audio = document.getElementById("local-audio");
@@ -4386,7 +4387,7 @@ renderHome(); renderHomeBoard();
 
 <div class="mini" id="mini">
   <img id="mini-art" src="" alt="">
-  <div class="meta"><b id="mini-title">—</b><span>Spotify</span></div>
+  <div class="meta"><b id="mini-title">—</b><span id="mini-sub">Spotify</span></div>
   <iframe id="mini-frame" src="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
   <button class="x" onclick="stopMini()" title="Close">✕</button>
 </div>
