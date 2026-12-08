@@ -4,14 +4,17 @@
    Every 10 points is a new level (faster, narrower gaps, tighter spacing; see levelAt/ramp below).
    Your own best stays in this browser's localStorage ("jsr-name-game-best"). The BEST line at the top shows the #1
    Top 10 score (and the holder's name when it fits); if the board is empty or can't be reached it falls back to your own best.
-   The public Top 10 lives in Supabase (table game_scores, written only through the submit_game_score RPC). */
+   The public Top 10 lives in Supabase (table game_scores, written only through the submit_game_score RPC).
+   Anyone can play; only signed-in members can save to the Top 10, and the server always uses their member profile name.
+   A guest who makes the Top 10 is offered the site's sign-in / join pop-up; their run is kept in sessionStorage
+   ("jsr-name-game-pending", 30 min) so reopening the game in that tab after signing in offers to save it. */
 (function () {
   "use strict";
   if (window.JSRNameGame) return;
 
   var W = 360, H = 540;                 // logical canvas size; CSS scales it to fit
   var GRAVITY = 1250, FLAP = -390, SPEED = 170, GAP = 168, BAR_W = 44, SPACING = 215, R = 16, BX = 96;
-  var BEST_KEY = "jsr-name-game-best", NAME_KEY = "jsr-name-game-name";
+  var BEST_KEY = "jsr-name-game-best", PENDING_KEY = "jsr-name-game-pending";
   var LEVEL_EVERY = 10;                 // points per level
 
   var overlay, canvas, ctx, lastFocus, raf = 0, last = 0, open = false, bufDpr = 0;
@@ -19,7 +22,7 @@
   var ear = 0, earV = 0;                // spring for the ear-flap animation (does not affect the hitbox)
   var spd = SPEED, flash = 0, flashLv = 1, barN = 0;   // current scroll speed, "Level N" flash timer, bars made this run
   var board = null, boardReq = 0, runId = 0, pending = false, submitted = false, lastId = null, recordRun = false;
-  var form, nameIn, saveBtn, skipBtn, errEl;
+  var form, nameEl, saveBtn, skipBtn, errEl, formMode = "member";
 
   // ---- difficulty ramp: level 1 is the original game; each level after it is a bit harder, with caps (reached at level 8)
   function levelAt(s) { return Math.floor(s / LEVEL_EVERY) + 1; }
@@ -58,10 +61,10 @@
       "#ng-x:hover{background:#4a5058}#ng-x:focus-visible{outline:2px solid #4ea3ff;outline-offset:2px}" +
       "#ng-stage{position:relative}" +
       "#ng-canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}" +
-      "#ng-form{display:none;position:absolute;left:8.3%;right:8.3%;top:34.2%;flex-wrap:wrap;gap:6px;align-items:center}" +
+      "#ng-form{display:none;position:absolute;left:8.3%;right:8.3%;top:33.6%;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}" +
       "#ng-form.on{display:flex}" +
-      "#ng-name{flex:1 1 120px;min-width:0;height:36px;box-sizing:border-box;padding:0 10px;border-radius:8px;border:1px solid #5a626b;background:#15181b;color:#eef0f2;font:16px ui-monospace,Menlo,Consolas,monospace}" +
-      "#ng-name:focus{outline:2px solid #4ea3ff;outline-offset:1px}" +
+      "#ng-name{flex:1 1 100%;box-sizing:border-box;padding:7px 10px;border-radius:8px;border:1px solid #4a5058;background:rgba(21,24,27,.92);color:#eef0f2;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;text-align:center;overflow-wrap:anywhere}" +
+      "#ng-name b{color:#fff}" +
       "#ng-form button{height:36px;padding:0 12px;border-radius:8px;border:1px solid #4a5058;background:#3a3f46;color:#eef0f2;font:700 13px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}" +
       "#ng-form button#ng-save{background:#2f78c4;border-color:#4ea3ff}" +
       "#ng-form button:disabled{opacity:.55;cursor:default}" +
@@ -75,8 +78,8 @@
       '<div id="ng-panel" role="dialog" aria-modal="true" aria-label="Bunny Skyride, a small game" tabindex="-1">' +
       '<div id="ng-bar"><div>Bunny Skyride<span>Space / tap to flap</span></div><button id="ng-x" type="button" aria-label="Close game">\u00d7</button></div>' +
       '<div id="ng-stage"><canvas id="ng-canvas" aria-label="Game: fly the white rabbit through the gaps in the bars"></canvas>' +
-      '<form id="ng-form" autocomplete="off"><input id="ng-name" type="text" maxlength="16" placeholder="Your name" autocapitalize="words" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Your name for the Top 10">' +
-      '<button id="ng-save" type="submit">Submit</button><button id="ng-skip" type="button">Skip</button><div id="ng-err" role="status" aria-live="polite"></div></form></div></div>';
+      '<form id="ng-form" autocomplete="off"><div id="ng-name" role="status"></div>' +
+      '<button id="ng-save" type="submit">Save</button><button id="ng-skip" type="button">Skip</button><div id="ng-err" role="status" aria-live="polite"></div></form></div></div>';
     document.body.appendChild(overlay);
 
     canvas = overlay.querySelector("#ng-canvas");
@@ -85,10 +88,10 @@
     overlay.querySelector("#ng-x").addEventListener("click", close);
     canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); flap(); });
     // the name form is a sibling of the canvas, so taps on it never reach the canvas handler (never count as flaps)
-    form = overlay.querySelector("#ng-form"); nameIn = overlay.querySelector("#ng-name");
+    form = overlay.querySelector("#ng-form"); nameEl = overlay.querySelector("#ng-name");
     saveBtn = overlay.querySelector("#ng-save"); skipBtn = overlay.querySelector("#ng-skip"); errEl = overlay.querySelector("#ng-err");
     form.addEventListener("submit", function (e) { e.preventDefault(); submitScore(); });
-    skipBtn.addEventListener("click", function () { submitted = true; hideForm(); });
+    skipBtn.addEventListener("click", function () { submitted = true; clearPending(); hideForm(); });
   }
 
   // ---- leaderboard (Supabase table game_scores; reads are limited to the top 10 by RLS, writes only via the RPC)
@@ -114,34 +117,61 @@
     try { var u = typeof currentUser === "function" ? currentUser() : null; if (u && u.name) return String(u.name); } catch (e) {}
     return "";
   }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function signedIn() { try { return typeof currentSession !== "undefined" && !!currentSession && !!memberName(); } catch (e) { return false; } }
+  // guest runs that made the Top 10 wait here (this tab only) so they can be saved right after signing in
+  function keepPending(s) { try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ score: s, at: Date.now() })); } catch (e) {} }
+  function clearPending() { try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {} }
+  function takePending() {
+    var p = null; try { p = JSON.parse(sessionStorage.getItem(PENDING_KEY) || "null"); } catch (e) {}
+    if (!p || !(p.score > 0) || Date.now() - (p.at || 0) > 30 * 60 * 1000) { clearPending(); return 0; }
+    clearPending();                     // offered once
+    return p.score | 0;
+  }
   function showForm() {
     if (!form) return;
-    var saved = ""; try { saved = localStorage.getItem(NAME_KEY) || ""; } catch (e) {}
-    nameIn.value = (memberName() || saved).slice(0, 16);
     errEl.textContent = ""; saveBtn.disabled = false; skipBtn.disabled = false;
+    if (signedIn()) {
+      formMode = "member";
+      nameEl.innerHTML = "Top 10 score! Saving as <b>" + esc(memberName().replace(/\s+/g, " ").trim().slice(0, 16)) + "</b>";
+      saveBtn.textContent = "Save";
+    } else {
+      formMode = "guest"; keepPending(score);
+      nameEl.textContent = "Sign in or create a profile to get on the Top 10";
+      saveBtn.textContent = "Sign in / Join";
+    }
     form.classList.add("on");
   }
   function hideForm() { pending = false; if (form) form.classList.remove("on"); }
+  function openSignIn() {
+    // the site's own "Become a member" pop-up (magic link; new members add a name + handle there)
+    if (typeof openAuth !== "function") { errEl.textContent = "Use Become a member in the menu."; return; }
+    keepPending(score); close(); try { openAuth(); } catch (e) {}
+  }
   function submitScore() {
-    var nm = nameIn.value.replace(/\s+/g, " ").trim();
-    if (!nm) { errEl.textContent = "Type a name first."; return; }
+    if (formMode === "guest" || !signedIn()) { openSignIn(); return; }
     if (!hasSb() || submitted) return;
     saveBtn.disabled = true; skipBtn.disabled = true; errEl.textContent = "Saving...";
     var sc = score, id = runId;
-    Promise.resolve().then(function () { return sb.rpc("submit_game_score", { p_name: nm, p_score: sc }); }).then(function (r) {
+    Promise.resolve().then(function () { return sb.rpc("submit_game_score", { p_score: sc }); }).then(function (r) {
       if (id !== runId) return;
       if (r && r.error) throw r.error;
-      var row = r && r.data; submitted = true;
-      try { localStorage.setItem(NAME_KEY, nm.slice(0, 16)); } catch (e) {}
+      var row = r && r.data; submitted = true; clearPending();
       lastId = row && row.id != null ? row.id : null;
       hideForm();
       return fetchBoard();
     }).catch(function (e) {
       if (id !== runId) return;
       var m = String((e && e.message) || "");
-      errEl.textContent = /name_not_allowed/.test(m) ? "Please pick a different name." : /rate_limited/.test(m) ? "Too many tries. Wait a minute." : /invalid_name/.test(m) ? "Name must be 1 to 16 characters." : "Couldn't save the score. Skip or try again.";
+      if (/sign_in_required/.test(m)) { formMode = "guest"; showFormGuestOnly(); return; }
+      errEl.textContent = /profile_required/.test(m) ? "Finish your member profile first (Become a member)." : /name_not_allowed/.test(m) ? "Your profile name can't go on the board." : /rate_limited/.test(m) ? "Too many tries. Wait a minute." : "Couldn't save the score. Skip or try again.";
       saveBtn.disabled = false; skipBtn.disabled = false;
     });
+  }
+  function showFormGuestOnly() {
+    keepPending(score);
+    nameEl.textContent = "Sign in or create a profile to get on the Top 10";
+    saveBtn.textContent = "Sign in / Join"; saveBtn.disabled = false; skipBtn.disabled = false; errEl.textContent = "";
   }
 
   function reset() {
@@ -424,7 +454,7 @@
     if (mode === "play" && flash > 0) levelFlash();
     if (mode === "ready") { msg("Tap or press Space", "to fly the rabbit through the bars"); drawBoard(); }
     if (mode === "over") {
-      msg("Game over  \u00b7  " + score, pending ? "Top 10 score! Add your name" : (recordRun ? "New best! " : "") + "Tap to try again");
+      msg("Game over  \u00b7  " + score, pending ? "You made the Top 10!" : (recordRun ? "New best! " : "") + "Tap to try again");
       drawBoard();
     }
     ctx.restore();
@@ -503,7 +533,7 @@
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
     if (e.key === " " || e.key === "Spacebar" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
       var tg = e.target, tn = tg && tg.tagName;
-      if (tn === "INPUT" || tn === "TEXTAREA") return;                     // typing a name is never a flap
+      if (tn === "INPUT" || tn === "TEXTAREA") return;
       if (tg && tg.id === "ng-x") { if (e.key !== "ArrowUp") return; }
       else if (tn === "BUTTON") return;                                    // Space/Enter on Submit or Skip just press the button
       e.preventDefault(); if (!e.repeat) flap();
@@ -514,8 +544,16 @@
     if (open) return;
     if (!overlay) build();
     lastFocus = from || document.activeElement;
-    best = loadBest(); reset(); open = true;
-    fetchBoard();                       // Top 10 for the ready screen; failure just leaves it hidden
+    best = loadBest();
+    var held = signedIn() ? takePending() : 0;   // a guest's kept run is offered once, to a signed-in member
+    reset(); open = true;
+    if (held) {                         // a guest run that made the Top 10, now signed in: offer to save it
+      mode = "over"; score = held; t = 1; var id = runId;
+      fetchBoard().then(function () {
+        if (id !== runId || !open || mode !== "over" || submitted) return;
+        if (qualifies(held)) { pending = true; showForm(); } else clearPending();
+      });
+    } else fetchBoard();                // Top 10 for the ready screen; failure just leaves it hidden
     overlay.classList.add("on");
     document.documentElement.style.overflow = "hidden";
     document.addEventListener("keydown", onKey, true);
@@ -525,6 +563,7 @@
 
   function close() {
     if (!open) return;
+    if (pending && !submitted && score > 0) keepPending(score);
     open = false; cancelAnimationFrame(raf);
     overlay.classList.remove("on");
     document.documentElement.style.overflow = "";
@@ -534,6 +573,6 @@
 
   window.JSRNameGame = {
     open: openGame, close: close,
-    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, shownBest: shownBest(), bestName: shownBestName(), recordRun: recordRun, level: levelAt(score), flash: flash, speed: spd, boardRows: board === null ? null : board.length, form: !!(form && form.classList.contains("on")), y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
+    state: function () { var n = bars.filter(function (b) { return b.x + BAR_W > BX - R; })[0]; return { mode: mode, score: score, best: best, shownBest: shownBest(), bestName: shownBestName(), recordRun: recordRun, level: levelAt(score), flash: flash, speed: spd, boardRows: board === null ? null : board.length, form: !!(form && form.classList.contains("on")), formMode: formMode, formText: nameEl ? nameEl.textContent : "", y: y, vy: vy, gapY: n ? n.c : null, gapDx: n ? n.x - BX : null, open: open }; }
   };
 })();

@@ -1,12 +1,15 @@
--- Bunny Skyride leaderboard. Public can read the top 10 only; writes only via submit_game_score().
+-- Bunny Skyride Top 10. Public can read the top 10 only; writes only via submit_game_score(), and only for signed-in members.
+-- Updated 2026-12-07: only signed-in members can save, always under their own member profile name (migration game_scores_members_only).
 create table public.game_scores (
   id bigint generated always as identity primary key,
   name text not null check (char_length(name) between 1 and 16),
   score integer not null check (score between 1 and 500),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  user_id uuid references auth.users(id) on delete set null   -- the member who saved it (null for rows from before 2026-12-07 that could not be matched)
 );
 create index game_scores_rank_idx on public.game_scores (score desc, created_at asc, id asc);
 create index game_scores_name_time_idx on public.game_scores (lower(name), created_at desc);
+create index game_scores_user_time_idx on public.game_scores (user_id, created_at desc);
 
 alter table public.game_scores enable row level security;
 
@@ -24,27 +27,47 @@ create policy "public reads top 10" on public.game_scores
   for select to anon, authenticated
   using (id in (select public.game_scores_top_ids()));
 
+-- user_id is not readable through the API.
 revoke all on public.game_scores from anon, authenticated;
-grant select on public.game_scores to anon, authenticated;
+grant select (id, name, score, created_at) on public.game_scores to anon, authenticated;
 
-create function public.submit_game_score(p_name text, p_score integer)
+-- Save a score for the signed-in member. The name comes from their profile, never from the client.
+create function public.submit_game_score(p_score integer)
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
 declare
+  uid uuid;
   nm text;
   norm text;
   bad text;
   rid bigint;
 begin
-  -- strip control, zero-width and bidi characters; collapse whitespace; trim
-  nm := regexp_replace(coalesce(p_name, ''), '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g');
-  nm := btrim(regexp_replace(nm, '\s+', ' ', 'g'));
-  if char_length(nm) < 1 or char_length(nm) > 16 then
-    raise exception 'invalid_name' using errcode = 'P0001';
+  uid := auth.uid();
+  if uid is null then
+    raise exception 'sign_in_required' using errcode = 'P0001';
   end if;
   if p_score is null or p_score < 1 or p_score > 500 then
     raise exception 'invalid_score' using errcode = 'P0001';
+  end if;
+
+  -- the name always comes from the signed-in member's own profile (the owner has no members row)
+  if public.is_owner() then
+    nm := '×ＭΛＮ×ｂΞｉｎｇ×';
+  else
+    select coalesce(nullif(btrim(m.name), ''), m.handle) into nm
+    from public.members m
+    where public.jwt_email() <> '' and lower(m.email) = public.jwt_email()
+    order by m.created_at asc nulls last
+    limit 1;
+  end if;
+
+  -- strip control, zero-width and bidi characters; collapse whitespace; trim; clip to 16 characters
+  nm := regexp_replace(coalesce(nm, ''), '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]', '', 'g');
+  nm := btrim(regexp_replace(nm, '\s+', ' ', 'g'));
+  nm := btrim(left(nm, 16));
+  if char_length(nm) < 1 then
+    raise exception 'profile_required' using errcode = 'P0001';
   end if;
 
   -- basic profanity filter: lowercase, undo common look-alikes, keep letters only
@@ -55,15 +78,15 @@ begin
     end if;
   end loop;
 
-  -- rate limits: 3 per name per minute, 30 in total per minute
+  -- rate limits: 3 per member per minute, 30 in total per minute
   perform pg_advisory_xact_lock(hashtext('game_scores_submit'));
-  if (select count(*) from public.game_scores where lower(name) = lower(nm) and created_at > now() - interval '1 minute') >= 3
+  if (select count(*) from public.game_scores where user_id = uid and created_at > now() - interval '1 minute') >= 3
      or (select count(*) from public.game_scores where created_at > now() - interval '1 minute') >= 30 then
     raise exception 'rate_limited' using errcode = 'P0001';
   end if;
 
-  insert into public.game_scores (name, score) values (nm, p_score) returning id into rid;
+  insert into public.game_scores (name, score, user_id) values (nm, p_score, uid) returning id into rid;
   return jsonb_build_object('id', rid, 'name', nm, 'score', p_score);
 end $$;
-revoke all on function public.submit_game_score(text, integer) from public;
-grant execute on function public.submit_game_score(text, integer) to anon, authenticated;
+revoke all on function public.submit_game_score(integer) from public, anon;
+grant execute on function public.submit_game_score(integer) to authenticated;
