@@ -117,7 +117,10 @@ def static_songs(src):
         rel = re.search(r'data-released="(\d{4}-\d{2}-\d{2})"', s.group(2))
         out.append({"slug": s.group(1), "title": html.unescape(h2.group(1)), "sub": "band" if 0 <= band_at < s.start() else "solo",
                     "cover_file": os.path.join(ROOT, cov.group(1).lstrip("/")) if cov else None, "cover_src": cov.group(1) if cov else None,
-                    "date": "", "released": rel.group(1) if rel else None})
+                    "date": "", "released": rel.group(1) if rel else None,
+                    "featured": "data-featured" in s.group(2),                      # pinned to the Home Featured tile
+                    "album": (re.search(r'data-album="(\d+)"', s.group(2)) or [None, None])[1],   # track count: an album card, not a single
+                    "tilesub": (re.search(r'data-tilesub="([^"]*)"', s.group(2)) or [None, None])[1]})
     return out
 
 def live_releases(src):
@@ -163,8 +166,10 @@ def write_og(slug, data):
 
 def song_meta(s, image):
     artist = ARTISTS[s["sub"]]
+    desc = (f"{s['title']} by {artist}: all {s['album']} tracks, remastered. Get the $9.99 download (14 MP3 320) on johnnyskyride.com." if s.get("album")
+            else f"{s['title']} by {artist}. Listen and get the {s.get('price', '$2')} download on johnnyskyride.com.")
     p = {"path": f"/music/{s['slug']}/", "image": image, "title": f"{s['title']} — {artist}",
-         "description": f"{s['title']} by {artist}. Listen and get the {s.get('price', '$2')} download on johnnyskyride.com.",
+         "description": desc,
          "alt": f"{s['title']} cover art — {artist}"}
     extra = f'<meta name="jsr-song" content="{esc(s["slug"])}">\n<meta name="jsr-sub" content="{s["sub"]}">\n'
     return meta_block("music", p).replace('<meta name="jsr-start" content="music">\n', '<meta name="jsr-start" content="music">\n' + extra)
@@ -338,8 +343,8 @@ def home_tiles(src, songs_static, live, man):
     for x in songs_static:
         if not x.get("released"): continue
         e = man.get(x.get("cover_src") or "")
-        cands.append({"kind": "Music", "date": day(x["released"]), "title": x["title"], "sub": ARTISTS[x["sub"]] if x["sub"] == "band" else "solo - single",
-                      "t": (e or {}).get("t") or {k: x.get("cover_src") for k in TILES}, "href": f"/music/{x['slug']}/", "song": x["slug"], "s": x["sub"]})
+        cands.append({"kind": "Music", "date": day(x["released"]), "title": x["title"], "sub": x.get("tilesub") or (ARTISTS[x["sub"]] if x["sub"] == "band" else "solo - single"),
+                      "t": (e or {}).get("t") or {k: x.get("cover_src") for k in TILES}, "href": f"/music/{x['slug']}/", "featured": x.get("featured"), "song": x["slug"], "s": x["sub"]})
     for x in live or []:
         e = man.get("releases:" + (x.get("cover_path") or ""))
         cands.append({"kind": "Music", "date": x["date"], "title": x["title"], "sub": ARTISTS[x["sub"]] if x["sub"] == "band" else "solo - single",
