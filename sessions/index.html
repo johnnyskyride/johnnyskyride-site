@@ -743,6 +743,16 @@
 .exist-banner small{display:block;color:#c9cdd1;margin-top:14px;line-height:1.5}
 .exist-reopen{margin:16px 20px 0;background:none;color:var(--exist-reopen);border:1px solid var(--exist-reopen-border);border-radius:999px;padding:10px 14px;min-height:44px;cursor:pointer;font:inherit;font-size:13px}
 .exist-banner[hidden],.exist-reopen[hidden]{display:none}
+/* phones: round avatar button (same picture as the side-menu name tile) on the right of the Pay Me To Exist pill row; opens Bunny Skyride */
+.exist-row{display:contents}
+.m-game{display:none}
+@media (max-width: 700px) {
+  .exist-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 20px 0}
+  .exist-row .exist-reopen{margin:0}
+  .m-game{display:block;flex:0 0 auto;margin-left:auto;width:44px;height:44px;padding:0;border:1px solid var(--exist-reopen-border);border-radius:50%;background:none;cursor:pointer;overflow:hidden}
+  .m-game img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+  .m-game:focus-visible{outline:2px solid var(--accent-light);outline-offset:3px}
+}
 .exist-banner a:focus-visible,.exist-banner button:focus-visible,.exist-reopen:focus-visible{outline:2px solid var(--accent-light);outline-offset:3px}
 @media(max-width:420px){.exist-banner{padding:20px;margin:16px 14px 0}.exist-options a{flex-basis:90px}.exist-options a:last-child{flex-basis:100%}}
 </style>
@@ -800,7 +810,12 @@
         </div>
         <small>One-time personal support via Stripe. Choose $0.50–$10,000 USD with name your price. No subscription, goods, or rewards. Not a charitable donation.</small>
       </aside>
+      <div class="exist-row">
       <button class="exist-reopen" id="exist-reopen" type="button" aria-controls="exist-banner" aria-expanded="false" hidden>Pay Me To Exist ↗</button>
+      <button class="m-game" id="m-game" type="button" title="Play" aria-label="Play Bunny Skyride">
+        <img loading="lazy" decoding="async" src="/assets/avatar.jpg" srcset="/assets/s/avatar-160.webp 160w, /assets/avatar.jpg 400w" sizes="44px" width="44" height="44" alt="">
+      </button>
+      </div>
       <script>/* phones start minimized: set it before the first paint so nothing jumps (initExistBanner keeps it in sync) */
       (function(){ try { if (location.hash === "#exist" || /^\/exist\/?$/.test(location.pathname)) return; var s = sessionStorage.getItem("jsr-exist-minimized-v1"); if (s === "1" || (s !== "0" && matchMedia("(max-width: 700px)").matches)) { document.getElementById("exist-banner").hidden = true; document.getElementById("exist-reopen").hidden = false; } } catch (e) {} })();</script>
 
@@ -3195,7 +3210,7 @@ decorateSongs();
 function applyProfile(){
   const a = localStorage.getItem("jsr-avatar-url");
   const b = localStorage.getItem("jsr-banner-url");
-  if (a) { OWNER_AV = a; document.querySelectorAll("img.avatar, .logo img, .me img, .compose img").forEach(el => { el.removeAttribute("srcset"); el.removeAttribute("sizes"); el.src = el.classList.contains("avatar") ? a : smAv(a); }); }
+  if (a) { OWNER_AV = a; document.querySelectorAll("img.avatar, .logo img, .me img, .m-game img, .compose img").forEach(el => { el.removeAttribute("srcset"); el.removeAttribute("sizes"); el.src = el.classList.contains("avatar") ? a : smAv(a); }); }
   if (b) { const ban = document.getElementById("banner"); if (ban) ban.style.backgroundImage = "url('"+b.replace(/'/g,"%27")+"')"; }
 }
 function cacheProfile(key, url){
@@ -3516,6 +3531,11 @@ if (logo) {
     return loading;
   }
   function play(from){ load().then(() => window.JSRNameGame.open(from)).catch(() => {}); }
+  const mbtn = document.getElementById("m-game");
+  if (mbtn) {
+    mbtn.addEventListener("click", () => play(mbtn));
+    ["pointerenter", "focus", "touchstart"].forEach(ev => mbtn.addEventListener(ev, load, { once: true, passive: true }));
+  }
   const tile = document.getElementById("name-tile");
   if (tile) {
     tile.addEventListener("click", () => play(tile));
