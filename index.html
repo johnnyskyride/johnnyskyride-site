@@ -286,6 +286,14 @@
     flex: 1; background: transparent; border: 0; color: var(--text);
     font-size: 20px; resize: none; outline: none; min-height: 56px;
   }
+  /* Android phones: the composer is a plain-text contenteditable (same look) so keyboard GIFs can be inserted; see "Post composer media" in index.html */
+  .compose #composer[contenteditable] {
+    flex: 1; min-width: 0; color: var(--text); font-size: 20px; outline: none; min-height: 56px; box-sizing: border-box; padding: 2px;
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; -webkit-tap-highlight-color: transparent; cursor: text; font-family: monospace;
+  }
+  .compose #composer[contenteditable]:empty::before { content: attr(data-placeholder); color: #757575; pointer-events: none; }
+  .pm-wrap { position: relative; display: inline-block; max-width: 100%; }
+  .pm-wrap .pm-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.72); color: #fff; font-size: 14px; line-height: 28px; cursor: pointer; }
   .compose-bar { display: flex; justify-content: flex-end; padding: 0 16px 12px; border-bottom: 1px solid var(--border); }
   .compose-bar button {
     background: var(--accent); color: #111; border: 0; border-radius: 999px;
@@ -1898,16 +1906,110 @@ function previewMedia(input){
   const f = input.files[0];
   if (!f) return;
   if (f.size > 50*1024*1024) { alert("Max 50MB per file. A few-minute video fits if it is under that."); return; }
+  attachPostMedia(f);
+}
+// ---- Post composer media: the "＋ Photo / Video" picker, plus GIFs/pictures that arrive without it ----
+// Android keyboards (Gboard, Samsung) insert a GIF as a file; iPhone keyboards copy it, and you paste. Both
+// (and desktop paste / drag-drop) end up in attachPostMedia(), the same single-attachment path the picker uses:
+// the original file is uploaded untouched (a GIF stays an animated GIF) to the "media" bucket in publish().
+const POST_PIC_MAX = 8 * 1024 * 1024;
+const POST_PIC_EXT = { "image/gif": "gif", "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+async function sniffImageType(f){
+  try {
+    const h = new Uint8Array(await f.slice(0, 12).arrayBuffer()), t = String.fromCharCode.apply(null, h);
+    if (t.startsWith("GIF8")) return "image/gif";
+    if (h[0] === 0x89 && t.slice(1, 4) === "PNG") return "image/png";
+    if (h[0] === 0xFF && h[1] === 0xD8) return "image/jpeg";
+    if (t.startsWith("RIFF") && t.slice(8, 12) === "WEBP") return "image/webp";
+  } catch (e) {}
+  return "";
+}
+function renderPostMediaPreview(){
+  const box = document.getElementById("media-preview"); if (!box) return;
+  if (!pendingMedia) { box.innerHTML = ""; return; }
+  const m = pendingMedia.type.startsWith("video") ? `<video src="${pendingMedia.data}" controls style="max-height:180px"></video>` : `<img src="${pendingMedia.data}" alt="Attached picture" style="max-height:180px">`;
+  box.innerHTML = `<div class="pm-wrap">${m}<button type="button" class="pm-x" aria-label="Remove attachment" title="Remove" onclick="clearPostMedia()">✕</button></div>`;
+}
+function clearPostMedia(){
+  pendingMedia = null;
+  const mf = document.getElementById("media-file"); if (mf) mf.value = "";
+  renderPostMediaPreview(); refreshSend();
+}
+async function attachPostMedia(f){
+  if (!f) return;
+  const isVid = (f.type || "").startsWith("video");
+  let type = isVid ? f.type : (POST_PIC_EXT[f.type] ? f.type : await sniffImageType(f));
+  if (!isVid && !POST_PIC_EXT[type]) { showToast("That isn't a picture I can post. Use a GIF, JPG, PNG or WebP."); return; }
+  if (!isVid && f.size > POST_PIC_MAX) { showToast("That " + (type === "image/gif" ? "GIF" : "picture") + " is over 8 MB. Try a smaller one."); return; }
+  const ext = isVid ? "" : POST_PIC_EXT[type];
+  if (!isVid && (f.type !== type || !/\.\w+$/.test(f.name || ""))) f = new File([f], "keyboard." + ext, { type });
   const r = new FileReader();
-  r.onload = () => {
-    pendingMedia = { data: r.result, type: f.type, file: f };
-    const box = document.getElementById("media-preview");
-    if (f.type.startsWith("video")) box.innerHTML = `<video src="${r.result}" controls style="max-height:180px"></video>`;
-    else box.innerHTML = `<img src="${r.result}" style="max-height:180px">`;
-    refreshSend();
-  };
+  r.onload = () => { pendingMedia = { data: r.result, type, file: f, ext }; renderPostMediaPreview(); refreshSend(); };
   r.readAsDataURL(f);
 }
+function pickPostImage(dt){
+  if (!dt) return null;
+  let fs = Array.prototype.slice.call(dt.files || []);
+  if (!fs.length && dt.items) fs = Array.prototype.filter.call(dt.items, i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+  return fs.find(f => /^image\//.test(f.type) || !f.type) || null;
+}
+// a pasted link to a GIF file (or a giphy.com/gifs/... page) also becomes an attachment, if the site allows it to be fetched
+function gifUrlOf(t){
+  t = (t || "").trim(); if (!/^https:\/\/\S+$/.test(t)) return "";
+  let u; try { u = new URL(t); } catch (e) { return ""; }
+  if (/\.gif$/i.test(u.pathname)) return t;
+  const g = /^(?:www\.)?giphy\.com$/i.test(u.hostname) && /^\/gifs\/(?:[^/]*-)?([A-Za-z0-9]+)\/?$/.exec(u.pathname);
+  return g ? "https://i.giphy.com/media/" + g[1] + "/giphy.gif" : "";
+}
+async function attachGifUrl(box, pasted, url){
+  try {
+    const res = await fetch(url, { mode: "cors" }); if (!res.ok) return;
+    const b = await res.blob();
+    if (b.size > POST_PIC_MAX) { showToast("That GIF is over 8 MB. Try a smaller one."); return; }
+    if (await sniffImageType(b) !== "image/gif") return;
+    const t = box.value, i = t.indexOf(pasted);
+    if (i >= 0) box.value = (t.slice(0, i) + t.slice(i + pasted.length)).replace(/^\s+$/, "");
+    await attachPostMedia(new File([b], "pasted.gif", { type: "image/gif" }));
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  } catch (e) { /* the link just stays as text */ }
+}
+(function initPostComposer(){
+  let box = document.getElementById("composer"); if (!box) return;
+  // Android Chrome / Samsung Internet only hand a keyboard GIF to an editable page element (contenteditable), not to a
+  // <textarea> (the keyboard says "doesn't support GIFs here"). So on Android the textarea is swapped for a plain-text
+  // contenteditable that looks the same and answers to .value / selectionStart / setSelectionRange like a textarea.
+  if (/Android/i.test(navigator.userAgent)) {
+    const d = document.createElement("div");
+    d.contentEditable = "plaintext-only";
+    if (d.contentEditable === "plaintext-only") {
+      d.id = "composer"; d.setAttribute("role", "textbox"); d.setAttribute("aria-multiline", "true");
+      d.setAttribute("aria-label", "What is happening?!"); d.setAttribute("data-placeholder", box.getAttribute("placeholder") || "");
+      d.setAttribute("onkeydown", box.getAttribute("onkeydown") || ""); d.setAttribute("enterkeyhint", "enter");
+      const off = (node, off0) => { const r = document.createRange(); r.selectNodeContents(d); r.setEnd(node, off0); return r.toString().length; };
+      const sel = which => { const s = getSelection(); if (!s.rangeCount || !d.contains(s.anchorNode)) return d.textContent.length; const r = s.getRangeAt(0); return which ? off(r.endContainer, r.endOffset) : off(r.startContainer, r.startOffset); };
+      Object.defineProperty(d, "value", { get(){ return d.textContent; }, set(v){ d.textContent = v == null ? "" : String(v); } });
+      Object.defineProperty(d, "selectionStart", { get(){ return sel(0); } });
+      Object.defineProperty(d, "selectionEnd", { get(){ return sel(1); } });
+      d.setSelectionRange = (a, b2) => {
+        const n = d.firstChild; if (!n) return;
+        const r = document.createRange(), L = n.length; r.setStart(n, Math.min(a, L)); r.setEnd(n, Math.min(b2, L));
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      };
+      // Chrome leaves a stray <br> after the text is deleted; clear it so the placeholder comes back
+      d.addEventListener("input", () => { if (!d.textContent && d.firstChild) d.textContent = ""; });
+      box.replaceWith(d); box = d;
+    }
+  }
+  const take = (e, dt) => { const f = pickPostImage(dt); if (!f) return false; e.preventDefault(); attachPostMedia(f); return true; };
+  box.addEventListener("paste", e => {
+    if (take(e, e.clipboardData)) return;
+    const txt = e.clipboardData && e.clipboardData.getData("text/plain"), u = gifUrlOf(txt);
+    if (u) setTimeout(() => attachGifUrl(box, txt.trim(), u), 0);
+  });
+  box.addEventListener("beforeinput", e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) take(e, e.dataTransfer); });   // Android keyboard GIF/sticker
+  box.addEventListener("dragover", e => { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault(); });
+  box.addEventListener("drop", e => { take(e, e.dataTransfer); });
+})();
 let postLikeBusy = new Set();
 async function toggleLike(id){
   const session = sb ? (await sb.auth.getSession()).data.session : null;
@@ -2081,9 +2183,9 @@ async function publish(){
   const { error } = await sb.from("posts").insert(post);
   if (error) { alert("Could not post: " + error.message); return; }
   if (pendingMedia && pendingMedia.file) {
-    const ext = (pendingMedia.file.name.split(".").pop() || "bin");
+    const ext = pendingMedia.ext || (pendingMedia.file.name.split(".").pop() || "bin");
     const path = post.id + "." + ext;
-    const up = await sb.storage.from("media").upload(path, pendingMedia.file, { contentType: pendingMedia.file.type, upsert: true });
+    const up = await sb.storage.from("media").upload(path, pendingMedia.file, { contentType: pendingMedia.type || pendingMedia.file.type, upsert: true });
     if (!up.error) {
       const { data: pub } = sb.storage.from("media").getPublicUrl(path);
       await sb.from("posts").update({ media: pub.publicUrl }).eq("id", post.id);
@@ -2091,10 +2193,7 @@ async function publish(){
   }
   notifyMentions(text, post.handle, post.bot);
   box.value = "";
-  pendingMedia = null;
-  const prev = document.getElementById("media-preview"); if (prev) prev.innerHTML = "";
-  const mf = document.getElementById("media-file"); if (mf) mf.value = "";
-  refreshSend();
+  clearPostMedia();
   document.getElementById("send").disabled = true;
   if (schedAt) { toggleSchedule(false); showToast("Scheduled for " + fmtCentral(schedAt)); }
   renderFeed();
@@ -3693,7 +3792,7 @@ function fmtButtons(forId){
 }
 document.addEventListener("keydown", e => {
   const t = e.target;
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || !t || t.tagName !== "TEXTAREA") return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !t || (t.tagName !== "TEXTAREA" && t.id !== "composer")) return;
   if (!(t.id === "composer" || t.id === "repost-quote" || t.classList.contains("reply-box"))) return;
   const k = e.key.toLowerCase();
   if (k === "b" || k === "i") { e.preventDefault(); fmtWrap(t, k === "b" ? "**" : "*"); }
