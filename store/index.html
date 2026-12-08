@@ -3067,7 +3067,13 @@ function closeMember(){ document.getElementById("member-modal").classList.remove
 
 
 
+// Song previews: the 14 White Devil Days songs preview the REMASTERED versions, as 30-second clips in /assets/previews/<slug>.mp3
+// (128 kbps MP3, cut from the album masters; Den Of Pires starts at 1:00, the rest at 0:00). A title listed here always plays its clip
+// in the mini player's own audio tag instead of the Spotify embed (that embed plays whatever version Spotify has). New singles that are
+// not in this list keep working as before (Spotify embed, or their `preview` file in the releases bucket).
+const PREVIEW_CLIPS = {"Owl Knight":"owl-knight","A-Bunny":"a-bunny","For Shore":"for-shore","Slow Bum":"slow-bum","Under Hoof":"under-hoof","Waste Bin":"waste-bin","Oceans Deep":"oceans-deep","Den Of Pires":"den-of-pires","Church Witch":"church-witch","DadFunk (World 8-4)":"dadfunk","Yakoke":"yakoke","White Devil Days":"white-devil-days","Cupid's Clips (The Archer)":"cupids-clips","Chill Launch":"chill-launch"};
 function playTrack(title, albumId, btn){
+  if (PREVIEW_CLIPS[title]) albumId = "local:/assets/previews/" + PREVIEW_CLIPS[title] + ".mp3";
   const mini = document.getElementById("mini");
   const frame = document.getElementById("mini-frame");
   const art = document.getElementById("mini-art");
@@ -3115,6 +3121,7 @@ function playTrack(title, albumId, btn){
 }
 function stopMini(){
   const mini = document.getElementById("mini");
+  const la = document.getElementById("local-audio"); if (la) { la.pause(); la.style.display = "none"; }
   document.getElementById("mini-frame").src = "";
   mini.classList.remove("on");
   document.body.classList.remove("playing");

@@ -114,6 +114,13 @@ Store rows (`store_products`, column `item`): twelve $2 singles, `skyforge`, `sk
 - **Replace a track later:** upload the new MP3 over the same path in `store-private` (same file name) and nothing else changes.
 - Source masters and the encoded MP3s are kept in `/workspace/white-devil-days-album/` on the bot's box (`source/`, `mp3/`); the Drive folder `1toVGaX-DuLl_pxBdIXulLdkjx6GWlZIz` has the WAV masters. The one-time upload helper function `tmp-wdd-album-upload` is disabled (returns 410) and can be deleted in the dashboard.
 
+### Song previews (the Play buttons)
+- **The 14 White Devil Days songs preview the remastered versions.** Their Play buttons (song cards, the album tracklist ▶, the right-hand Music list on desktop) all play a 30-second clip from `/assets/previews/<slug>.mp3` in the mini player's own audio tag. The clips are 128 kbps stereo MP3s (about 480 KB each) cut from the album masters: from 0:00, except Den Of Pires, which starts at 1:00. The list of slugs lives in `PREVIEW_CLIPS` (title -> slug) just above `playTrack()` in `index.html`. The Spotify and YouTube links on each card are unchanged (those play whatever version the streaming services have).
+- **Everything else:** a new single that is not in `PREVIEW_CLIPS` behaves as before (its Spotify embed, or the `preview` file in the private `releases` bucket if it has no Spotify id). So when you add a single, either upload its clip as `<slug>/preview.mp3` (30 seconds, 128 kbps) or drop a clip into `assets/previews/` and add it to `PREVIEW_CLIPS`.
+- **Replace a clip:** make a new 30-second MP3 (`ffmpeg -ss <start> -t 30 -i master.mp3 -af afade=t=out:st=29.4:d=0.6 -ac 2 -ar 44100 -b:a 128k <slug>.mp3`), overwrite the file in `assets/previews/`, commit.
+- **Old `preview.mp3` files in the `releases` bucket** (8 timed releases) are no longer used by the site. Chill Launch's and Cupid's Clips' old bucket previews are full-length songs (the other six are 30-second clips); they can be deleted in the Supabase dashboard (Storage > releases).
+- The mini player's close button now also stops the audio.
+
 ### Recipe 3e: turn off a payment link
 Stripe → Payment Links → open the link → **Deactivate**. Anyone clicking it sees "no longer available." Nothing on the site breaks, but remove the button.
 
