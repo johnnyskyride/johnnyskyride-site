@@ -94,7 +94,7 @@ def set_start(doc, key):
     return doc
 
 
-ARTISTS = {"solo": "Johnny Skyride", "band": "Johnny & The Bots"}
+ARTISTS = {"solo": "Johnny Skyride", "band": "Johnny & The Bots", "albums": "Johnny Skyride"}
 
 def sb_config(src):
     u = re.search(r'const SB_URL = "([^"]+)"', src); k = re.search(r'const SB_KEY = "([^"]+)"', src)
@@ -106,16 +106,16 @@ def http(url, key, body=None):
     with urllib.request.urlopen(req, timeout=30) as r: return r.read()
 
 def static_songs(src):
-    """The hard-coded singles in the #music section (solo before #sub-band, band after)."""
+    """The hard-coded singles in the #music section (solo before #sub-band, band between #sub-band and #sub-albums, albums after)."""
     m = re.search(r'<section class="page" id="music">(.*?)</section>', src, re.S)
     if not m: return []
-    sec = m.group(1); band_at = sec.find('id="sub-band"'); out = []
+    sec = m.group(1); band_at = sec.find('id="sub-band"'); albums_at = sec.find('id="sub-albums"'); out = []
     for s in re.finditer(r'<div class="song" id="song-([a-z0-9-]+)"([^>]*)>(.*?)(?=<div class="song"|\Z)', sec, re.S):
         if "data-built" in s.group(2): continue   # a timed release written in by release_cards(), not a hand-added single
         h2 = re.search(r"<h2>(.*?)</h2>", s.group(3)); cov = re.search(r'class="cov" src="([^"]+)"', s.group(3))
         if not h2: continue
         rel = re.search(r'data-released="(\d{4}-\d{2}-\d{2}(?:T[0-9:+\-]+)?)"', s.group(2))
-        out.append({"slug": s.group(1), "title": html.unescape(h2.group(1)), "sub": "band" if 0 <= band_at < s.start() else "solo",
+        out.append({"slug": s.group(1), "title": html.unescape(h2.group(1)), "sub": "albums" if 0 <= albums_at < s.start() else "band" if 0 <= band_at < s.start() else "solo",
                     "cover_file": os.path.join(ROOT, cov.group(1).lstrip("/")) if cov else None, "cover_src": cov.group(1) if cov else None,
                     "date": "", "released": rel.group(1) if rel else None,
                     "featured": "data-featured" in s.group(2),                      # pinned to the Home Featured tile
