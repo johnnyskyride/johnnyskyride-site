@@ -733,10 +733,11 @@
 
   // =====================================================================================================================
   // Donkey Dash: Johnny's 2002 Mercury Grand Marquis ("Donkey") on the Coastal Bend road, top-down, driving up the screen.
-  // Land (palms, beach houses) on the left, the bay (boats, piers) past the seawall on the right.
+  // The bay (boats, piers) past the seawall on the left, land (palms, beach houses) on the right: the drive south from Rockport.
   function makeDonkey() {
     var ROAD_L = 64, ROAD_R = 262, MID = (ROAD_L + ROAD_R) / 2;   // a 198px two-lane road
-    var SEA = 288, TILE = 288;                                     // where the bay starts; ground tile height (6 dash periods)
+    var SEA = 288, TILE = 288;                                     // old right-hand bay start; ground tile height (6 dash periods)
+    var SEA_L = ROAD_L - (SEA - ROAD_R);                           // where the bay on the left ends (38): mirrored about the road
     var CW = 38, CL = 80, CY = 458;                                // car size and where it sits on screen
     var HW = 15, HL = 36;                                          // hitbox half sizes (a little inside the drawn body)
     var XMIN = ROAD_L + CW / 2 - 3, XMAX = ROAD_R - CW / 2 + 3;    // wheels may just touch the edge lines
@@ -772,18 +773,26 @@
     }
     function seeded(n) { var s = n; return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
     function drawGround(w, h) {
+      // Sides swapped (Dec 9, 2026): the bay is on the left, the way it looks driving south out of Rockport. The road itself
+      // (and so all gameplay) stays where it was; only what lies beyond the road edges is swapped.
       var r = seeded(7), i;
-      // land: dusky sand with grass tufts
-      ctx.fillStyle = "#a08a63"; ctx.fillRect(0, 0, ROAD_L - 8, h);
-      for (i = 0; i < 70; i++) { ctx.fillStyle = r() < 0.5 ? "rgba(70,52,30,.16)" : "rgba(255,240,210,.10)"; ctx.fillRect(r() * (ROAD_L - 10), r() * h, 2, 2); }
-      ctx.strokeStyle = "#66764a"; ctx.lineWidth = 1.2; ctx.lineCap = "round";
-      for (i = 0; i < 16; i++) {
-        var gx = 4 + r() * (ROAD_L - 18), gy = 6 + r() * (h - 12);
-        ctx.beginPath(); for (var j = -2; j <= 2; j++) { ctx.moveTo(gx, gy); ctx.lineTo(gx + j * 2.2, gy - 5 - r() * 3); } ctx.stroke();
+      // the bay (left)
+      var g = ctx.createLinearGradient(0, 0, SEA_L, 0);
+      g.addColorStop(0, "#1b4867"); g.addColorStop(0.65, "#245a79"); g.addColorStop(1, "#2d6683");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, SEA_L, h);
+      ctx.strokeStyle = "rgba(215,238,250,.22)"; ctx.lineWidth = 1.2;
+      for (i = 0; i < 30; i++) {
+        var wx = 8 + r() * (SEA_L - 18), wy = 6 + r() * (h - 12), ww = 5 + r() * 7;
+        ctx.beginPath(); ctx.moveTo(wx - ww, wy); ctx.quadraticCurveTo(wx, wy - 3, wx + ww, wy); ctx.stroke();
       }
-      // gravel shoulders
+      ctx.fillStyle = "rgba(210,235,245,.25)"; ctx.fillRect(SEA_L - 3, 0, 3, h);         // foam on the wall
+      // seawall: concrete blocks
+      ctx.fillStyle = "#9b988f"; ctx.fillRect(SEA_L, 0, ROAD_L - 8 - SEA_L, h);
+      ctx.fillStyle = "rgba(0,0,0,.18)"; for (i = 0; i < h; i += 24) ctx.fillRect(SEA_L, i, ROAD_L - 8 - SEA_L, 1);
+      ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillRect(SEA_L + 1.5, 0, 1.5, h);
+      // gravel shoulders (unchanged)
       ctx.fillStyle = "#7a7164"; ctx.fillRect(ROAD_L - 8, 0, 8, h); ctx.fillRect(ROAD_R, 0, 12, h);
-      // asphalt
+      // asphalt (unchanged)
       ctx.fillStyle = "#3a3e44"; ctx.fillRect(ROAD_L, 0, ROAD_R - ROAD_L, h);
       for (i = 0; i < 420; i++) { ctx.fillStyle = r() < 0.5 ? "rgba(255,255,255,.045)" : "rgba(0,0,0,.14)"; ctx.fillRect(ROAD_L + r() * (ROAD_R - ROAD_L), r() * h, 1.5, 1.5); }
       ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.lineWidth = 1;   // old tar seams
@@ -791,19 +800,14 @@
       // lines: white edges, dashed yellow centre (26 on, 22 off; 6 periods per tile so it tiles seamlessly)
       ctx.fillStyle = "#e4e2da"; ctx.fillRect(ROAD_L + 4, 0, 3, h); ctx.fillRect(ROAD_R - 7, 0, 3, h);
       ctx.fillStyle = "#e5bf45"; for (i = 0; i < h; i += 48) ctx.fillRect(MID - 1.5, i, 3, 26);
-      // seawall: concrete blocks
-      ctx.fillStyle = "#9b988f"; ctx.fillRect(ROAD_R + 12, 0, SEA - ROAD_R - 12, h);
-      ctx.fillStyle = "rgba(0,0,0,.18)"; for (i = 0; i < h; i += 24) ctx.fillRect(ROAD_R + 12, i, SEA - ROAD_R - 12, 1);
-      ctx.fillStyle = "rgba(255,255,255,.14)"; ctx.fillRect(SEA - 3, 0, 1.5, h);
-      // the bay
-      var g = ctx.createLinearGradient(SEA, 0, w, 0);
-      g.addColorStop(0, "#2d6683"); g.addColorStop(0.35, "#245a79"); g.addColorStop(1, "#1b4867");
-      ctx.fillStyle = g; ctx.fillRect(SEA, 0, w - SEA, h);
-      ctx.fillStyle = "rgba(210,235,245,.25)"; ctx.fillRect(SEA, 0, 3, h);              // foam on the wall
-      ctx.strokeStyle = "rgba(215,238,250,.22)"; ctx.lineWidth = 1.2;
-      for (i = 0; i < 30; i++) {
-        var wx = SEA + 8 + r() * (w - SEA - 18), wy = 6 + r() * (h - 12), ww = 5 + r() * 7;
-        ctx.beginPath(); ctx.moveTo(wx - ww, wy); ctx.quadraticCurveTo(wx, wy - 3, wx + ww, wy); ctx.stroke();
+      // land (right): dusky sand with grass tufts
+      var LX = ROAD_R + 12, LW = W - LX;                                  // land starts past the right shoulder
+      ctx.fillStyle = "#a08a63"; ctx.fillRect(LX, 0, LW, h);
+      for (i = 0; i < 70; i++) { ctx.fillStyle = r() < 0.5 ? "rgba(70,52,30,.16)" : "rgba(255,240,210,.10)"; ctx.fillRect(LX + 2 + r() * (LW - 4), r() * h, 2, 2); }
+      ctx.strokeStyle = "#66764a"; ctx.lineWidth = 1.2; ctx.lineCap = "round";
+      for (i = 0; i < 16; i++) {
+        var gx = LX + 8 + r() * (LW - 18), gy = 6 + r() * (h - 12);
+        ctx.beginPath(); for (var j = -2; j <= 2; j++) { ctx.moveTo(gx, gy); ctx.lineTo(gx + j * 2.2, gy - 5 - r() * 3); } ctx.stroke();
       }
     }
     function drawOverlay(w, h) {      // golden-hour warmth at the top, dusk at the bottom, soft vignette
@@ -995,8 +999,9 @@
     }
     function spawnScenery(sea, y) {
       var p = Math.random();
-      if (!sea) scen.push(p < 0.62 ? { k: "palm", x: rnd(10, ROAD_L - 22), y: y, a: rnd(0, 6) } : { k: "house", x: rnd(18, 28), y: y, v: (Math.random() * 3) | 0 });
-      else scen.push(p < 0.4 ? { k: "boat", x: rnd(SEA + 22, W - 18), y: y, a: rnd(-0.5, 0.5) } : p < 0.75 ? { k: "pier", x: SEA - 2, y: y } : { k: "post", x: rnd(SEA + 14, W - 10), y: y });
+      // Bay side on the left (0..SEA_L water, seawall to the left shoulder), land on the right (past the right shoulder).
+      if (!sea) scen.push(p < 0.62 ? { k: "palm", x: W - rnd(10, ROAD_L - 22), y: y, a: rnd(0, 6) } : { k: "house", x: W - rnd(18, 28), y: y, v: (Math.random() * 3) | 0 });
+      else scen.push(p < 0.4 ? { k: "boat", x: rnd(14, SEA_L - 12), y: y, a: rnd(-0.5, 0.5) } : p < 0.75 ? { k: "pier", x: SEA_L + 2, y: y, flip: true } : { k: "post", x: rnd(6, SEA_L - 8), y: y });
     }
     function scroll(d) {
       gOff = (gOff + d) % TILE;
@@ -1069,7 +1074,7 @@
         if (s.k === "palm") { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a); ctx.drawImage(spr.palm, -32, -32, 64, 64); ctx.restore(); }
         else if (s.k === "house") ctx.drawImage(spr.houses[s.v], s.x - 26, s.y - 23, 52, 46);
         else if (s.k === "boat") { ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a); ctx.drawImage(spr.boat, -20, -28, 40, 56); ctx.restore(); }
-        else if (s.k === "pier") ctx.drawImage(spr.pier, s.x, s.y - 10, 76, 20);
+        else if (s.k === "pier") { ctx.save(); ctx.translate(s.x, s.y - 10); if (s.flip) ctx.scale(-1, 1); ctx.drawImage(spr.pier, 0, 0, 76, 20); ctx.restore(); }
         else { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(s.x + 2, s.y + 2, 4, 4); ctx.fillStyle = "#6b5236"; ctx.fillRect(s.x - 2, s.y - 2, 4, 4); ctx.fillStyle = "#f2f2f0"; ctx.fillRect(s.x - 1.2, s.y - 1.2, 2.4, 2.4); }
       }
       for (i = 0; i < obs.length; i++) { o = obs[i]; if (o.k === "pothole") { var k = o.r / 16; ctx.drawImage(spr.holes[o.v], o.x - 20 * k, o.y - 17 * k, 40 * k, 34 * k); } }
